@@ -1,0 +1,16 @@
+# Hauptdatei von Home Assistant. Adresse, Passwörter und Zugänge gehören NICHT
+# hierher: das Repo ist öffentlich. Den Standort fragt Home Assistant bei der
+# ersten Einrichtung ab, Zugänge legt es selbst außerhalb dieser Dateien ab.
+default_config:
+
+homeassistant:
+  packages: !include_dir_named packages
+
+lovelace:
+  dashboards:
+    jarvis-haus:
+      mode: yaml
+      title: Haus
+      icon: mdi:home
+      show_in_sidebar: true
+      filename: dashboards/haus.yaml

@@ -1,0 +1,75 @@
+title: Haus
+views:
+  - title: Übersicht
+    path: uebersicht
+    icon: mdi:home
+    type: sections
+    max_columns: 3
+    sections:
+      - cards:
+          - {type: heading, heading: Schnellzugriff, icon: mdi:gesture-tap}
+          - {type: tile, entity: script.gute_nacht, name: Gute Nacht, tap_action: &los {action: toggle}, icon_tap_action: *los}
+          - {type: tile, entity: script.haus_verlassen, name: Haus verlassen, tap_action: *los, icon_tap_action: *los}
+          - {type: tile, entity: script.wieder_da, name: Wieder da, tap_action: *los, icon_tap_action: *los}
+          - {type: tile, entity: input_boolean.abwesend, name: Niemand zu Hause}
+          - {type: heading, heading: Haushalt und Garten, icon: mdi:washing-machine}
+          - {type: tile, entity: sensor.waschmaschine_status, name: Waschmaschine, icon: mdi:washing-machine}
+          - {type: tile, entity: switch.bewaesserung, name: Bewässerung, icon: mdi:sprinkler}
+          - {type: tile, entity: light.licht_1, name: Licht}
+      - cards:
+          - {type: heading, heading: Rollos und Markise, icon: mdi:window-shutter}
+          - {type: tile, entity: cover.alle_rollos, name: Alle Rollos, grid_options: {columns: full}, features: [{type: cover-open-close}]}
+          - {type: tile, entity: cover.markise, name: Markise, features: [{type: cover-open-close}]}
+          - {type: tile, entity: binary_sensor.markise_gesperrt, name: Markise gesperrt}
+          - {type: tile, entity: sensor.wind, name: Wind}
+          - {type: tile, entity: binary_sensor.regen, name: Regen}
+      - cards:
+          - {type: heading, heading: Heizung, icon: mdi:radiator}
+          - {type: tile, entity: climate.heizung_1, features: &temp [{type: target-temperature}]}
+          - {type: tile, entity: climate.heizung_2, features: *temp}
+          - {type: tile, entity: climate.heizung_3, features: *temp}
+          - {type: tile, entity: climate.heizung_4, features: *temp}
+          - {type: tile, entity: climate.heizung_5, features: *temp}
+  - title: Rollos
+    path: rollos
+    icon: mdi:window-shutter
+    type: sections
+    max_columns: 2
+    sections:
+      - cards:
+          - {type: heading, heading: Rollos mit Wandtaster}
+          - {type: tile, entity: cover.rollo_1, features: &fahren [{type: cover-open-close}]}
+          - {type: tile, entity: cover.rollo_2, features: *fahren}
+          - {type: tile, entity: cover.rollo_3, features: *fahren}
+          - {type: tile, entity: cover.rollo_4, features: *fahren}
+          - {type: tile, entity: cover.rollo_5, features: *fahren}
+      - cards:
+          - {type: heading, heading: Somfy im Obergeschoss}
+          - {type: tile, entity: cover.somfy_rollo_1, features: *fahren}
+          - {type: tile, entity: cover.somfy_rollo_2, features: *fahren}
+  - title: Einstellungen
+    path: einstellungen
+    icon: mdi:cog
+    type: sections
+    max_columns: 2
+    sections:
+      - cards:
+          - type: entities
+            title: Automatik
+            show_header_toggle: false
+            entities:
+              - input_boolean.rollos_automatik
+              - input_datetime.rollos_auf_um
+              - input_number.markise_windgrenze
+              - input_boolean.heizung_automatik
+              - input_number.heizung_komfort
+              - input_number.heizung_absenkung
+      - cards:
+          - type: entities
+            show_header_toggle: false
+            title: Simulation (entfällt mit echten Geräten)
+            entities:
+              - input_number.sim_wind
+              - input_boolean.sim_regen
+              - input_select.sim_waschmaschine
+              - input_number.sim_temperatur_1

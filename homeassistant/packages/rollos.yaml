@@ -1,0 +1,55 @@
+# Alle Rollos zusammen, morgens auf und abends zu.
+cover:
+  - platform: group
+    name: Alle Rollos
+    unique_id: alle_rollos
+    entities:
+      - cover.rollo_1
+      - cover.rollo_2
+      - cover.rollo_3
+      - cover.rollo_4
+      - cover.rollo_5
+      - cover.somfy_rollo_1
+      - cover.somfy_rollo_2
+
+input_boolean:
+  rollos_automatik:
+    name: Rollos automatisch fahren
+    icon: mdi:window-shutter-auto
+
+input_datetime:
+  rollos_auf_um:
+    name: Rollos auf um
+    has_date: false
+    has_time: true
+
+automation:
+  - id: rollos_morgens_auf
+    alias: Rollos morgens öffnen
+    triggers:
+      - trigger: time
+        at: input_datetime.rollos_auf_um
+    conditions:
+      # Schützt davor, dass die noch nicht eingestellte Uhrzeit (00:00) zählt
+      - condition: time
+        after: "05:00:00"
+      - condition: state
+        entity_id: input_boolean.rollos_automatik
+        state: "on"
+    actions:
+      - action: cover.open_cover
+        target: {entity_id: cover.alle_rollos}
+
+  - id: rollos_abends_zu
+    alias: Rollos abends schließen
+    triggers:
+      - trigger: sun
+        event: sunset
+        offset: "00:20:00"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.rollos_automatik
+        state: "on"
+    actions:
+      - action: cover.close_cover
+        target: {entity_id: cover.alle_rollos}

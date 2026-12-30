@@ -1,0 +1,352 @@
+# Simulierte Geräte, damit die Steuerung ohne echte Hardware läuft.
+# Sobald ein echtes Gerät da ist: seinen Block hier löschen und dem echten Gerät
+# in Home Assistant dieselbe Entitäts-ID geben (z. B. cover.rollo_1).
+
+input_number:
+  sim_rollo_1:
+    name: Simulation Rollo 1
+    min: 0
+    max: 100
+  sim_rollo_2:
+    name: Simulation Rollo 2
+    min: 0
+    max: 100
+  sim_rollo_3:
+    name: Simulation Rollo 3
+    min: 0
+    max: 100
+  sim_rollo_4:
+    name: Simulation Rollo 4
+    min: 0
+    max: 100
+  sim_rollo_5:
+    name: Simulation Rollo 5
+    min: 0
+    max: 100
+  sim_somfy_1:
+    name: Simulation Somfy Rollo 1
+    min: 0
+    max: 100
+  sim_somfy_2:
+    name: Simulation Somfy Rollo 2
+    min: 0
+    max: 100
+  sim_markise:
+    name: Simulation Markise
+    min: 0
+    max: 100
+  sim_temperatur_1:
+    name: Simulation Temperatur 1
+    initial: 19
+    min: 5
+    max: 30
+    step: 0.5
+    unit_of_measurement: °C
+  sim_temperatur_2:
+    name: Simulation Temperatur 2
+    initial: 19
+    min: 5
+    max: 30
+    step: 0.5
+    unit_of_measurement: °C
+  sim_temperatur_3:
+    name: Simulation Temperatur 3
+    initial: 19
+    min: 5
+    max: 30
+    step: 0.5
+    unit_of_measurement: °C
+  sim_temperatur_4:
+    name: Simulation Temperatur 4
+    initial: 19
+    min: 5
+    max: 30
+    step: 0.5
+    unit_of_measurement: °C
+  sim_temperatur_5:
+    name: Simulation Temperatur 5
+    initial: 19
+    min: 5
+    max: 30
+    step: 0.5
+    unit_of_measurement: °C
+  sim_wind:
+    name: Simulation Wind
+    min: 0
+    max: 120
+    unit_of_measurement: km/h
+
+input_boolean:
+  sim_ventil_1:
+    name: Simulation Ventil 1
+  sim_ventil_2:
+    name: Simulation Ventil 2
+  sim_ventil_3:
+    name: Simulation Ventil 3
+  sim_ventil_4:
+    name: Simulation Ventil 4
+  sim_ventil_5:
+    name: Simulation Ventil 5
+  sim_regen:
+    name: Simulation Regen
+  sim_bewaesserung:
+    name: Simulation Bewässerung
+  sim_licht:
+    name: Simulation Licht
+
+input_select:
+  sim_waschmaschine:
+    name: Simulation Waschmaschine
+    # Dieselben Zustände wie in der offiziellen Miele-Einbindung
+    options: ["off", "on", programmed, waiting_to_start, in_use, pause, program_ended, failure]
+
+climate:
+  - platform: generic_thermostat
+    name: Heizung 1
+    unique_id: sim_heizung_1
+    heater: input_boolean.sim_ventil_1
+    target_sensor: sensor.sim_temperatur_1
+    min_temp: 5
+    max_temp: 28
+    target_temp: 17
+    target_temp_step: 0.5
+    initial_hvac_mode: heat
+  - platform: generic_thermostat
+    name: Heizung 2
+    unique_id: sim_heizung_2
+    heater: input_boolean.sim_ventil_2
+    target_sensor: sensor.sim_temperatur_2
+    min_temp: 5
+    max_temp: 28
+    target_temp: 17
+    target_temp_step: 0.5
+    initial_hvac_mode: heat
+  - platform: generic_thermostat
+    name: Heizung 3
+    unique_id: sim_heizung_3
+    heater: input_boolean.sim_ventil_3
+    target_sensor: sensor.sim_temperatur_3
+    min_temp: 5
+    max_temp: 28
+    target_temp: 17
+    target_temp_step: 0.5
+    initial_hvac_mode: heat
+  - platform: generic_thermostat
+    name: Heizung 4
+    unique_id: sim_heizung_4
+    heater: input_boolean.sim_ventil_4
+    target_sensor: sensor.sim_temperatur_4
+    min_temp: 5
+    max_temp: 28
+    target_temp: 17
+    target_temp_step: 0.5
+    initial_hvac_mode: heat
+  - platform: generic_thermostat
+    name: Heizung 5
+    unique_id: sim_heizung_5
+    heater: input_boolean.sim_ventil_5
+    target_sensor: sensor.sim_temperatur_5
+    min_temp: 5
+    max_temp: 28
+    target_temp: 17
+    target_temp_step: 0.5
+    initial_hvac_mode: heat
+
+template:
+  - cover:
+      - name: Rollo 1
+        unique_id: sim_cover_rollo_1
+        device_class: shutter
+        position: "{{ states('input_number.sim_rollo_1') | int(0) }}"
+        stop_cover: []
+        open_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_1}
+            data: {value: 100}
+        close_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_1}
+            data: {value: 0}
+        set_cover_position:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_1}
+            data: {value: "{{ position }}"}
+      - name: Rollo 2
+        unique_id: sim_cover_rollo_2
+        device_class: shutter
+        position: "{{ states('input_number.sim_rollo_2') | int(0) }}"
+        stop_cover: []
+        open_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_2}
+            data: {value: 100}
+        close_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_2}
+            data: {value: 0}
+        set_cover_position:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_2}
+            data: {value: "{{ position }}"}
+      - name: Rollo 3
+        unique_id: sim_cover_rollo_3
+        device_class: shutter
+        position: "{{ states('input_number.sim_rollo_3') | int(0) }}"
+        stop_cover: []
+        open_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_3}
+            data: {value: 100}
+        close_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_3}
+            data: {value: 0}
+        set_cover_position:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_3}
+            data: {value: "{{ position }}"}
+      - name: Rollo 4
+        unique_id: sim_cover_rollo_4
+        device_class: shutter
+        position: "{{ states('input_number.sim_rollo_4') | int(0) }}"
+        stop_cover: []
+        open_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_4}
+            data: {value: 100}
+        close_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_4}
+            data: {value: 0}
+        set_cover_position:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_4}
+            data: {value: "{{ position }}"}
+      - name: Rollo 5
+        unique_id: sim_cover_rollo_5
+        device_class: shutter
+        position: "{{ states('input_number.sim_rollo_5') | int(0) }}"
+        stop_cover: []
+        open_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_5}
+            data: {value: 100}
+        close_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_5}
+            data: {value: 0}
+        set_cover_position:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_5}
+            data: {value: "{{ position }}"}
+      - name: Somfy Rollo 1
+        unique_id: sim_cover_somfy_1
+        device_class: shutter
+        position: "{{ states('input_number.sim_somfy_1') | int(0) }}"
+        stop_cover: []
+        open_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_somfy_1}
+            data: {value: 100}
+        close_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_somfy_1}
+            data: {value: 0}
+        set_cover_position:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_somfy_1}
+            data: {value: "{{ position }}"}
+      - name: Somfy Rollo 2
+        unique_id: sim_cover_somfy_2
+        device_class: shutter
+        position: "{{ states('input_number.sim_somfy_2') | int(0) }}"
+        stop_cover: []
+        open_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_somfy_2}
+            data: {value: 100}
+        close_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_somfy_2}
+            data: {value: 0}
+        set_cover_position:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_somfy_2}
+            data: {value: "{{ position }}"}
+      - name: Markise
+        unique_id: sim_cover_markise
+        device_class: awning
+        position: "{{ states('input_number.sim_markise') | int(0) }}"
+        stop_cover: []
+        open_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_markise}
+            data: {value: 100}
+        close_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_markise}
+            data: {value: 0}
+        set_cover_position:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_markise}
+            data: {value: "{{ position }}"}
+  - sensor:
+      - name: Sim Temperatur 1
+        unique_id: sim_temperatur_1
+        device_class: temperature
+        unit_of_measurement: °C
+        state: "{{ states('input_number.sim_temperatur_1') }}"
+      - name: Sim Temperatur 2
+        unique_id: sim_temperatur_2
+        device_class: temperature
+        unit_of_measurement: °C
+        state: "{{ states('input_number.sim_temperatur_2') }}"
+      - name: Sim Temperatur 3
+        unique_id: sim_temperatur_3
+        device_class: temperature
+        unit_of_measurement: °C
+        state: "{{ states('input_number.sim_temperatur_3') }}"
+      - name: Sim Temperatur 4
+        unique_id: sim_temperatur_4
+        device_class: temperature
+        unit_of_measurement: °C
+        state: "{{ states('input_number.sim_temperatur_4') }}"
+      - name: Sim Temperatur 5
+        unique_id: sim_temperatur_5
+        device_class: temperature
+        unit_of_measurement: °C
+        state: "{{ states('input_number.sim_temperatur_5') }}"
+      - name: Wind
+        unique_id: sim_wind
+        device_class: wind_speed
+        unit_of_measurement: km/h
+        state: "{{ states('input_number.sim_wind') }}"
+        availability: "{{ has_value('input_number.sim_wind') }}"
+      - name: Waschmaschine Status
+        unique_id: sim_waschmaschine
+        state: "{{ states('input_select.sim_waschmaschine') }}"
+  - binary_sensor:
+      - name: Regen
+        unique_id: sim_regen
+        device_class: moisture
+        state: "{{ is_state('input_boolean.sim_regen', 'on') }}"
+  - switch:
+      - name: Bewaesserung
+        unique_id: sim_bewaesserung
+        state: "{{ is_state('input_boolean.sim_bewaesserung', 'on') }}"
+        turn_on:
+          - action: input_boolean.turn_on
+            target: {entity_id: input_boolean.sim_bewaesserung}
+        turn_off:
+          - action: input_boolean.turn_off
+            target: {entity_id: input_boolean.sim_bewaesserung}
+  - light:
+      - name: Licht 1
+        unique_id: sim_licht
+        state: "{{ is_state('input_boolean.sim_licht', 'on') }}"
+        turn_on:
+          - action: input_boolean.turn_on
+            target: {entity_id: input_boolean.sim_licht}
+        turn_off:
+          - action: input_boolean.turn_off
+            target: {entity_id: input_boolean.sim_licht}
