@@ -1,4 +1,6 @@
 import json
+import re
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
@@ -19,11 +21,14 @@ class FakeClaude:
 
     def __init__(self, *replies):
         self.replies, self.requests = list(replies), []
-        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self.create))
+        self.beta = SimpleNamespace(messages=SimpleNamespace(stream=self.stream))
 
-    def create(self, **kwargs):
+    @contextmanager
+    def stream(self, **kwargs):
         self.requests.append({**kwargs, "messages": list(kwargs["messages"])})
-        return self.replies.pop(0)
+        reply = self.replies.pop(0)
+        words = [w for b in reply.content if b.type == "text" for w in re.findall(r"\S+\s*", b.text)]
+        yield SimpleNamespace(text_stream=words, get_final_message=lambda: reply)
 
 
 def text(value):
@@ -155,7 +160,9 @@ def test_chat_uses_tools_as_the_writing_person(make):
         text("Der Zahnarzt steht am Freitag im Kalender."), text("Gern."))
     _, anna, _ = make(claude)
     reply = anna.post("/api/chat", json={"text": "Freitag 15 Uhr Zahnarzt"})
-    assert reply.json()["text"].startswith("Der Zahnarzt")
+    lines = [json.loads(line) for line in reply.text.splitlines()]
+    assert lines[0] == {"text": "\n"} and lines[1] == {"text": "Der "}
+    assert lines[-1] == {"done": "Der Zahnarzt steht am Freitag im Kalender."}
     result = claude.requests[1]["messages"][-1]["content"][0]
     assert "is_error" not in result and "02.01.2099 15:00" in result["content"]
     assert "Anna" in claude.requests[0]["messages"][0]["content"]

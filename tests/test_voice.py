@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 
 from jarvis.app import create_app
 from jarvis.config import Config
-from jarvis.providers.voice import spoken
+from jarvis.providers import voice as voice_module
+from jarvis.providers.voice import LocalVoice, spoken
 
 
 @pytest.mark.parametrize("written, said", [
@@ -34,9 +35,33 @@ class FakeEngine:
     def get_voice_style(self, name):
         return name
 
-    def synthesize(self, text, voice_style, lang):
+    def synthesize(self, text, voice_style, lang, total_steps):
         self.said.append((text, voice_style, lang))
         return np.array([[0.0, 1.0, -2.0]], dtype=np.float32), 0.1
+
+
+@pytest.mark.parametrize("speeds, threads, steps", [
+    ({None: 0.1}, None, 8), ({None: 6.0, 4: 0.2}, 4, 8), ({None: 6.0, 4: 3.0, 2: 0.5, 1: 0.7}, 2, 5),
+    ({None: 6.0, 4: 5.0, 2: 5.0, 1: 5.0}, 4, 4)])
+def test_voice_finds_the_fastest_setting(tmp_path, monkeypatch, speeds, threads, steps):
+    clock = SimpleNamespace(now=0.0)
+
+    class Engine(FakeEngine):
+        def synthesize(self, text, voice_style, lang, total_steps):
+            clock.now += speeds[self.threads]
+            return np.zeros((1, 44100), dtype=np.float32), 1.0
+
+    def load(self, count):
+        engine = Engine()
+        engine.threads = count
+        return engine
+
+    monkeypatch.setattr(LocalVoice, "_load", load)
+    monkeypatch.setattr(voice_module, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(voice_module.os, "cpu_count", lambda: 12)
+    voice = LocalVoice(tmp_path, "M2")
+    voice._tune()
+    assert (voice.engine.threads, voice.steps) == (threads, steps)
 
 
 def test_speech(tmp_path):

@@ -1,10 +1,12 @@
 """Vorlesen auf dem eigenen Gerät. Texte verlassen es dabei nicht."""
 
+import ctypes
 import io
 import logging
 import os
 import re
 import threading
+import time
 import wave
 from pathlib import Path
 
@@ -57,6 +59,25 @@ def spoken(text: str) -> str:
     return re.sub(r"\d{1,12}(?:,\d+)?", lambda m: number(m[0]), text)
 
 
+def _full_speed() -> None:
+    """Windows drosselt Programme, deren Fenster im Hintergrund liegt. Das macht die Stimme um ein Vielfaches langsamer."""
+    if os.name != "nt":
+        return
+
+    class State(ctypes.Structure):
+        _fields_ = [("version", ctypes.c_ulong), ("control", ctypes.c_ulong), ("state", ctypes.c_ulong)]
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel.SetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+    kernel.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    process = kernel.GetCurrentProcess()
+    state = State(1, 1, 0)  # PROCESS_POWER_THROTTLING_EXECUTION_SPEED ausschalten
+    if not kernel.SetProcessInformation(process, 4, ctypes.byref(state), ctypes.sizeof(state)):
+        log.info("Windows drosselt Jarvis eventuell im Hintergrund.")
+    kernel.SetPriorityClass(process, 0x8000)  # ABOVE_NORMAL_PRIORITY_CLASS
+
+
 class _Groups:
     """Zählt die Gruppen ohne die benannte Gruppe davor."""
 
@@ -82,19 +103,25 @@ class LocalVoice:
     """Supertonic 3. Das Modell (rund 400 MB) wird beim ersten Start einmal geladen."""
 
     voices = VOICES
+    STEPS, MIN_STEPS = 8, 4  # Mehr Schritte klingen etwas feiner und dauern länger.
+    FAST_ENOUGH = 0.35  # Rechenzeit je Sekunde Ton
 
     def __init__(self, folder: Path, default: str):
         if default not in VOICES:
             raise SystemExit(f"jarvis.yaml: Sprecher '{default}' gibt es nicht. Möglich: {', '.join(VOICES)}")
         self.folder, self.default, self.state = folder, default, "loading"
-        self.engine, self.lock = None, threading.Lock()
+        self.engine, self.steps, self.lock = None, self.STEPS, threading.Lock()
 
     def prepare(self) -> None:
         os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
         try:
-            from supertonic import TTS
+            import supertonic  # noqa: F401
             log.info("Die Stimme wird vorbereitet. Beim ersten Mal lädt Jarvis dafür rund 400 MB.")
-            self.engine = TTS(model="supertonic-3", model_dir=self.folder)
+            try:
+                _full_speed()
+            except (OSError, AttributeError) as error:
+                log.info("Die Drosselung von Windows ließ sich nicht abschalten (%s).", type(error).__name__)
+            self._tune()
             self.state = "ready"
             log.info("Die Stimme ist bereit.")
         except ImportError:
@@ -104,6 +131,30 @@ class LocalVoice:
             self.state = "browser"
             log.warning("Die eigene Stimme konnte nicht geladen werden (%s), der Browser liest vor. "
                         "Beim nächsten Start versucht Jarvis es erneut.", type(error).__name__)
+
+    def _load(self, threads: int | None):
+        from supertonic import TTS
+        return TTS(model="supertonic-3", model_dir=self.folder, intra_op_num_threads=threads)
+
+    def _tune(self) -> None:
+        """Sucht die schnellste Zahl an Rechenkernen. Alle zu nutzen ist auf manchen Prozessoren viel langsamer."""
+        best, cores = None, os.cpu_count() or 1
+        for threads in dict.fromkeys([None, *(n for n in (4, 2, 1) if n < cores)]):
+            engine = self._load(threads)
+            style = engine.get_voice_style(self.default)
+            engine.synthesize("Hallo.", voice_style=style, lang="de", total_steps=self.MIN_STEPS)  # Aufwärmen
+            began = time.monotonic()
+            samples, _ = engine.synthesize("Die Waschmaschine ist gleich fertig.", voice_style=style, lang="de",
+                                           total_steps=self.STEPS)
+            factor = (time.monotonic() - began) / (samples.size / engine.sample_rate)
+            log.info("Stimme mit %s Kernen: %.2f s Rechenzeit je Sekunde Ton.", threads or "allen", factor)
+            if best is None or factor < best:
+                best, self.engine = factor, engine
+            if best <= self.FAST_ENOUGH:
+                break
+        self.steps = max(self.MIN_STEPS, min(self.STEPS, int(self.STEPS * self.FAST_ENOUGH / best)))
+        if self.steps < self.STEPS:
+            log.info("Die Stimme rechnet mit %d statt %d Schritten, damit sie schneller antwortet.", self.steps, self.STEPS)
 
     def speak(self, text: str, voice: str) -> bytes:
         if self.state != "ready":
@@ -115,8 +166,11 @@ class LocalVoice:
         text = "".join(c for c in text if c not in unknown)
         if not re.search(r"\w", text):
             raise ProviderError("Hier gibt es nichts vorzulesen.")
+        began = time.monotonic()
         with self.lock:  # Eine Ausgabe nach der anderen, sonst werden auf dem Pi alle langsam.
-            samples, _ = self.engine.synthesize(text, voice_style=self.engine.get_voice_style(voice), lang="de")
+            samples, _ = self.engine.synthesize(text, voice_style=self.engine.get_voice_style(voice), lang="de",
+                                                total_steps=self.steps)
+        log.info("Stimme: %.1f s für %.1f s Ton.", time.monotonic() - began, samples.size / self.engine.sample_rate)
         out = io.BytesIO()
         with wave.open(out, "wb") as file:
             file.setnchannels(1)
