@@ -40,10 +40,9 @@ class FakeEngine:
         return np.array([[0.0, 1.0, -2.0]], dtype=np.float32), 0.1
 
 
-@pytest.mark.parametrize("speeds, threads, steps", [
-    ({None: 0.1}, None, 8), ({None: 6.0, 4: 0.2}, 4, 8), ({None: 6.0, 4: 3.0, 2: 0.5, 1: 0.7}, 2, 5),
-    ({None: 6.0, 4: 5.0, 2: 5.0, 1: 5.0}, 4, 4)])
-def test_voice_finds_the_fastest_setting(tmp_path, monkeypatch, speeds, threads, steps):
+@pytest.mark.parametrize("speeds, threads", [
+    ({None: 0.1}, None), ({None: 6.0, 4: 0.2}, 4), ({None: 2.06, 4: 1.1, 2: 0.9, 1: 1.05}, 2)])
+def test_voice_finds_the_fastest_setting(tmp_path, monkeypatch, speeds, threads):
     clock = SimpleNamespace(now=0.0)
 
     class Engine(FakeEngine):
@@ -61,7 +60,7 @@ def test_voice_finds_the_fastest_setting(tmp_path, monkeypatch, speeds, threads,
     monkeypatch.setattr(voice_module.os, "cpu_count", lambda: 12)
     voice = LocalVoice(tmp_path, "M2")
     voice._tune()
-    assert (voice.engine.threads, voice.steps) == (threads, steps)
+    assert voice.engine.threads == threads
 
 
 def test_speech(tmp_path):

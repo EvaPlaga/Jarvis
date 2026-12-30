@@ -208,7 +208,7 @@ class Assistant:
         now = datetime.now(self.cfg.timezone).replace(tzinfo=None)
         context = f"[{WEEKDAYS[now.weekday()]}, {now:%Y-%m-%d %H:%M}, es schreibt {user.name}]"
         if spoken:
-            context += " [Gesprochen, Hörfehler sind möglich. Die Antwort wird vorgelesen: höchstens drei kurze Sätze.]"
+            context += " [Gesprochen, Hörfehler sind möglich. Die Antwort wird vorgelesen: höchstens drei kurze Sätze, bei mehreren Fragen eine Antwort auf jede.]"
         messages = [*history, {"role": "user", "content": f"{context}\n{text}"}]
         tools = build_tools(user, *self.services)
         by_name = {tool.name: tool for tool in tools}

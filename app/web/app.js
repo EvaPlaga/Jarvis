@@ -493,7 +493,10 @@ const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 
 const VOICE = "stimme";
 const player = new Audio();
-let speaking = 0;
+let stopSound = null;
+let turn = Promise.resolve(); // Antworten werden nacheinander vorgelesen.
+const voices = new Set();
+let listening = null; // Läuft gerade eine Aufnahme? { text, done, stop }
 
 const chosenVoice = () => {
   const saved = localStorage.getItem(VOICE);
@@ -509,24 +512,33 @@ function unlockPlayer() {
   view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, 8000, true);
   view.setUint32(28, 16000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
   word(36, "data"); view.setUint32(40, 2, true);
-  speaking++;
   play(new Blob([bytes], { type: "audio/wav" })).catch(() => {});
 }
 
 function play(blob) {
   const url = URL.createObjectURL(blob);
+  stopSound?.();
   return new Promise((resolve, reject) => {
-    player.onended = player.onpause = resolve;
+    stopSound = resolve;
+    player.onended = resolve;
     player.onerror = reject;
     player.src = url;
     player.play().catch(reject);
   }).finally(() => URL.revokeObjectURL(url));
 }
 
-async function fetchSpeech(text, quick) {
+// Wer Jarvis ins Wort fällt, bricht ab, was er gerade sagt. Noch nicht begonnene Antworten folgen danach.
+function interrupt(all = false) {
+  for (const voice of voices) if (all || voice.started) voice.cancel();
+  player.pause();
+  stopSound?.();
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+async function fetchSpeech(text) {
   const response = await fetch("/api/speech", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, voice: chosenVoice(), quick }),
+    body: JSON.stringify({ text, voice: chosenVoice() }),
   });
   if (!response.ok) throw new Error("Die Stimme ist gerade nicht erreichbar.");
   return response.blob();
@@ -537,22 +549,15 @@ const SENTENCE_END = /(?<=[^\s\d.]{2}[.!?:]|[!?])\s+(?=[„"A-ZÄÖÜ\d])|\n+/;
 
 // Nimmt eine Antwort Stück für Stück an und liest jeden Satz vor, sobald er fertig ist.
 function startSpeaking() {
-  const run = ++speaking;
   let text = "";
   let ended = false;
+  let cancelled = false;
   let wake = () => {};
 
   function takePart(first) {
     const parts = text.split(SENTENCE_END);
     const rest = ended ? "" : parts.pop();
     let part = parts.shift() ?? "";
-    // Bei einem langen ersten Satz schon mit dem Teil vor dem Komma beginnen.
-    const comma = first && (part || rest).match(/^.{20,}?,(?=\s)/s);
-    if (comma && (part || rest).length > 60) {
-      const cut = comma[0].length;
-      text = part ? [part.slice(cut), ...parts, rest].join("\n") : rest.slice(cut);
-      return comma[0];
-    }
     // Der erste Satz soll schnell kommen, danach klingen kurze Sätze zusammen flüssiger.
     while (!first && parts.length && part.length + parts[0].length < 200) part += ` ${parts.shift()}`;
     if (part.length > 900) {
@@ -566,32 +571,40 @@ function startSpeaking() {
 
   async function* sounds() {
     let first = true;
-    while (run === speaking) {
+    while (!cancelled) {
       const part = takePart(first);
       if (/[\p{L}\d]/u.test(part)) {
-        const quick = first;
         first = false;
-        yield { part, sound: data?.voice.state === "ready" ? await fetchSpeech(part, quick).catch(() => null) : null };
+        yield { part, sound: data?.voice.state === "ready" ? await fetchSpeech(part).catch(() => null) : null };
       } else if (ended && !text) return;
       else if (!part) await new Promise((resolve) => { wake = resolve; });
     }
   }
 
-  (async () => {
-    const source = sounds();
-    let next = source.next();
-    while (true) {
-      const { done, value } = await next;
-      if (done || run !== speaking) return;
-      next = source.next(); // Der nächste Satz wird schon berechnet, während dieser erklingt.
-      await (value.sound ? play(value.sound) : speakInBrowser(value.part));
-    }
-  })().catch(() => toast("Der Ton ließ sich nicht abspielen."));
-
-  return {
+  const voice = {
+    started: false,
     add(part) { text += part; wake(); },
     end() { ended = true; wake(); },
+    cancel() { cancelled = true; wake(); },
   };
+  voices.add(voice);
+  const before = turn;
+  turn = (async () => {
+    const source = sounds();
+    let next = source.next();
+    next.catch(() => {});
+    await before;
+    while (!cancelled) {
+      const { done, value } = await next;
+      while (listening) await listening.done;
+      if (done || cancelled) return;
+      voice.started = true;
+      next = source.next(); // Der nächste Satz wird schon berechnet, während dieser erklingt.
+      next.catch(() => {});
+      await (value.sound ? play(value.sound) : speakInBrowser(value.part));
+    }
+  })().catch(() => toast("Der Ton ließ sich nicht abspielen.")).finally(() => voices.delete(voice));
+  return voice;
 }
 
 function speakInBrowser(text) {
@@ -615,7 +628,7 @@ function voiceCard() {
         h("div", { className: "inline" },
           h("select", { "aria-label": "Stimme", onchange: (e) => localStorage.setItem(VOICE, e.target.value) },
             voices.map((v) => h("option", { value: v, selected: v === chosenVoice() }, label(v)))),
-          h("button", { onclick: () => { unlockPlayer(); const voice = startSpeaking(); voice.add(`Hallo ${data.me.name}, ich bin ${data.assistant.name}. Morgen um 15:30 Uhr steht der Zahnarzt an. Soll ich dich vorher erinnern?`); voice.end(); } }, "Anhören"))]);
+          h("button", { onclick: () => { interrupt(true); unlockPlayer(); const voice = startSpeaking(); voice.add(`Hallo ${data.me.name}, ich bin ${data.assistant.name}. Morgen um 15:30 Uhr steht der Zahnarzt an. Soll ich dich vorher erinnern?`); voice.end(); } }, "Anhören"))]);
 }
 
 async function askStream(body, onText, onDone) {
@@ -640,11 +653,18 @@ async function askStream(body, onText, onDone) {
   }
 }
 
-async function ask(text, spoken) {
+// Eine Frage nach der anderen, auch wenn die nächste kommt, während Jarvis noch überlegt.
+let asking = Promise.resolve();
+
+function ask(text, spoken) {
   const answer = { text: "Einen Moment …" };
   bubbles.push({ text, mine: true }, answer);
   render();
   const voice = spoken ? startSpeaking() : null;
+  asking = asking.then(() => answerTo(text, spoken, answer, voice)).catch(() => {});
+}
+
+async function answerTo(text, spoken, answer, voice) {
   let written = "";
   try {
     await askStream({ text, spoken }, (part) => {
@@ -658,9 +678,49 @@ async function ask(text, spoken) {
     });
   } catch (error) {
     Object.assign(answer, { text: error.message, error: true });
+    if (!written.trim()) voice?.add(error.message);
   }
   voice?.end();
   await refresh(true);
+}
+
+const PAUSE_MS = 1800; // So lange darf man beim Sprechen Luft holen.
+let draft = "";
+
+// Hört zu, bis eine längere Pause kommt oder jemand auf "Fertig" tippt.
+function listen() {
+  interrupt();
+  unlockPlayer();
+  if (data.voice.state === "ready") fetch("/api/speech/warm", { method: "POST" }).catch(() => {});
+  const recognition = new Recognition();
+  recognition.lang = "de-DE";
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  let timer;
+  let finish;
+  let failed = false;
+  const current = { text: "", stop: () => recognition.stop(), done: new Promise((resolve) => { finish = resolve; }) };
+  listening = current;
+  recognition.onresult = (e) => {
+    current.text = [...e.results].map((r) => r[0].transcript.trim()).filter(Boolean).join(" ");
+    const input = document.getElementById("chat-text");
+    if (input) input.value = current.text;
+    clearTimeout(timer);
+    timer = setTimeout(current.stop, PAUSE_MS);
+  };
+  recognition.onerror = () => { failed = true; };
+  recognition.onend = () => {
+    clearTimeout(timer);
+    listening = null;
+    if (current.text) ask(current.text, true);
+    else {
+      if (failed) toast("Ich habe dich nicht verstanden.");
+      render();
+    }
+    finish();
+  };
+  recognition.start();
+  render();
 }
 
 function chat() {
@@ -668,30 +728,17 @@ function chat() {
     return h("section", { className: "card" }, h("h2", {}, "Gespräche sind noch nicht eingerichtet"),
       h("p", {}, "Dafür fehlt der Schlüssel ANTHROPIC_API_KEY in der Datei .env. Die Anleitung steht in der README. Alles andere funktioniert schon."));
   }
-  const input = h("input", { name: "text", required: true, maxLength: 4000, autocomplete: "off", "aria-label": "Nachricht", placeholder: "Setz Milch auf die Einkaufsliste", id: "chat-text" });
+  const input = h("input", { name: "text", required: true, maxLength: 4000, autocomplete: "off", "aria-label": "Nachricht", placeholder: listening ? "Ich höre zu" : "Setz Milch auf die Einkaufsliste", id: "chat-text", value: listening?.text ?? draft, readOnly: !!listening, oninput: (e) => { draft = e.target.value; } });
   return h("div", { className: "chat" },
     h("div", { className: "bubbles", "aria-live": "polite" }, bubbles.map((b) => {
       b.element = h("div", { className: `bubble ${b.mine ? "mine" : ""} ${b.error ? "error" : ""}` }, b.text);
       return b.element;
     })),
-    h("form", { className: "inline", onsubmit: (e) => { e.preventDefault(); const text = input.value; input.value = ""; ask(text, false); } },
+    h("form", { className: "inline", onsubmit: (e) => { e.preventDefault(); if (listening) return listening.stop(); const text = input.value; draft = ""; ask(text, false); } },
       input,
       Recognition && window.isSecureContext && h("button", {
-        type: "button",
-        onclick: (e) => {
-          const button = e.target;
-          unlockPlayer();
-          if (data.voice.state === "ready") fetch("/api/speech/warm", { method: "POST" }).catch(() => {});
-          const recognition = new Recognition();
-          recognition.lang = "de-DE";
-          recognition.onresult = (r) => ask(r.results[0][0].transcript, true);
-          recognition.onerror = () => toast("Ich habe dich nicht verstanden.");
-          recognition.onend = () => { button.textContent = "Sprechen"; button.disabled = false; };
-          button.textContent = "Ich höre zu";
-          button.disabled = true;
-          recognition.start();
-        },
-      }, "Sprechen"),
+        type: "button", onclick: () => (listening ? listening.stop() : listen()),
+      }, listening ? "Fertig" : "Sprechen"),
       h("button", { className: "main" }, "Senden")));
 }
 
@@ -700,6 +747,8 @@ function chat() {
 function render() {
   if (!data) return;
   dirty = false;
+  const active = document.activeElement;
+  const typing = active?.id === "chat-text" ? [active.selectionStart, active.selectionEnd] : null;
   document.title = data.assistant.name;
   if (isDisplay()) {
     root.className = "wall";
@@ -730,6 +779,12 @@ function render() {
         },
       }, key === "jarvis" ? data.assistant.name : label))),
     h("main", {}, views[view][1]())));
+  // Wer gerade die nächste Frage tippt, soll weiterschreiben können.
+  const input = document.getElementById("chat-text");
+  if (typing && input) {
+    input.focus();
+    input.setSelectionRange(...typing);
+  }
 }
 
 function renderLogin(setup) {
