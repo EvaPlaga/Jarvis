@@ -136,6 +136,78 @@ def run_checks():
     expect("Staubsauger startet nur einmal am Tag", is_state(vacuum, "docked"), 1)
     service("input_boolean.turn_off", away)
 
+    def sun(azimuth, elevation):
+        call_api("/api/states/sensor.test_sonne", {"state": "above_horizon", "attributes": {"azimuth": azimuth, "elevation": elevation}})
+
+    def light(lux):
+        call_api("/api/states/sensor.helligkeit", {"state": str(lux), "attributes": {"unit_of_measurement": "lx"}})
+
+    def position_is(cover, value):
+        return lambda: state_of(cover)["attributes"]["current_position"] == value
+
+    kitchen, living, other = "cover.rollo_1", "cover.rollo_2", "cover.rollo_3"
+    east, west = "binary_sensor.sonne_auf_ostseite", "binary_sensor.sonne_auf_westseite"
+    sun(180, 60)
+    service("input_number.set_value", "input_number.sonnenschutz_position", value=30)
+    service("cover.open_cover", "cover.alle_rollos")
+    sun(90, 20)
+    expect("Morgens Sonne auf der Ostseite, auch ohne Helligkeitssensor", is_state(east, "on"))
+    time.sleep(1)
+    expect("Ohne Freigabe bleibt das Rollo offen", position_is(kitchen, 100), 1)
+    service("input_boolean.turn_on", "input_boolean.sonnenschutz")
+    expect("Küche wird morgens beschattet", position_is(kitchen, 30))
+    expect("Wohnzimmer bleibt morgens offen", position_is(living, 100), 1)
+    sun(180, 60)
+    expect("Küche öffnet wieder, wenn die Sonne weg ist", position_is(kitchen, 100))
+    light(5000)
+    sun(270, 20)
+    time.sleep(3)
+    expect("Bei trübem Himmel keine Beschattung", position_is(living, 100), 1)
+    light(30000)
+    expect("Wohnzimmer wird abends beschattet", position_is(living, 30))
+    expect("Küche bleibt abends offen", position_is(kitchen, 100), 1)
+    service("cover.set_cover_position", living, position=60)
+    sun(180, 60)
+    expect("Sonne weg von der Westseite", is_state(west, "off"))
+    time.sleep(1)
+    expect("Von Hand verstelltes Rollo bleibt stehen", position_is(living, 60), 1)
+    service("cover.close_cover", "cover.alle_rollos")
+    light(30000)
+    sun(90, 20)
+    expect("Sonne wieder auf der Ostseite", is_state(east, "on"))
+    time.sleep(1)
+    expect("Geschlossenes Rollo bleibt zu", position_is(kitchen, 0), 1)
+    service("automation.trigger", "automation.rollos_morgens_offnen")
+    expect("Morgens öffnen: Küche gleich in Schattenstellung", position_is(kitchen, 30))
+    expect("Morgens öffnen: übrige Rollos ganz offen", position_is(other, 100))
+
+    def door(state):
+        call_api("/api/states/binary_sensor.terrassentuer", {"state": state})
+
+    door_cover = "cover.rollo_5"
+    service("cover.open_cover", "cover.alle_rollos")
+    sun(180, 60)
+    expect("Westseite ohne Sonne", is_state(west, "off"))
+    sun(270, 20)
+    expect("Wohnzimmerfenster beschattet", position_is(other, 30))
+    expect("Türrollo bleibt ohne Türsensor oben", position_is(door_cover, 100), 1)
+    service("automation.trigger", "automation.rollos_abends_schliessen")
+    expect("Abends schließen: Fenster zu", position_is(other, 0))
+    expect("Abends schließen: Türrollo bleibt ohne Türsensor oben", position_is(door_cover, 100), 1)
+    door("on")
+    service("automation.trigger", "automation.rollos_abends_schliessen")
+    service("script.gute_nacht")
+    time.sleep(1)
+    expect("Offene Tür: Türrollo bleibt oben, auch bei Gute Nacht", position_is(door_cover, 100), 1)
+    door("off")
+    service("cover.open_cover", "cover.alle_rollos")
+    sun(180, 60)
+    expect("Westseite wieder ohne Sonne", is_state(west, "off"))
+    sun(270, 20)
+    expect("Geschlossene Tür: Türrollo wird beschattet", position_is(door_cover, 30))
+    service("automation.trigger", "automation.rollos_abends_schliessen")
+    expect("Geschlossene Tür: Türrollo schließt abends", position_is(door_cover, 0))
+
     service("script.gute_nacht")
     expect("Gute Nacht: alle Rollos zu", is_state("cover.alle_rollos", "closed"))
 
@@ -191,6 +263,10 @@ with tempfile.TemporaryDirectory() as folder:
         text = path.read_text()
         assert text.count(long) == 1, f"{long} in {path.name} nicht eindeutig"
         path.write_text(text.replace(long, short))
+    path = cfg / "packages/jarvis/sonnenschutz.yaml"
+    path.write_text(path.read_text().replace("00:05:00", "00:00:01").replace("00:20:00", "00:00:01")
+                    .replace("'sun.sun'", "'sensor.test_sonne'")
+                    .replace("[5, 6, 7, 8, 9]", str(list(range(1, 13)))))
     log = open(pathlib.Path(folder) / "hass.txt", "w+")
     hass = subprocess.Popen([sys.argv[1], "-c", str(cfg)], stdout=log, stderr=log)
     try:

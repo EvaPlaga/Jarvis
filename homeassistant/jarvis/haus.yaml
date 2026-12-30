@@ -48,6 +48,9 @@ views:
           - {type: heading, heading: Somfy im Obergeschoss}
           - {type: tile, entity: cover.somfy_rollo_1, features: *fahren}
           - {type: tile, entity: cover.somfy_rollo_2, features: *fahren}
+          - {type: heading, heading: Sonnenschutz}
+          - {type: tile, entity: binary_sensor.sonne_auf_ostseite, name: Sonne auf Ostseite}
+          - {type: tile, entity: binary_sensor.sonne_auf_westseite, name: Sonne auf Westseite}
   - title: Einstellungen
     path: einstellungen
     icon: mdi:cog
@@ -61,6 +64,9 @@ views:
             entities:
               - input_boolean.rollos_automatik
               - input_datetime.rollos_auf_um
+              - input_boolean.sonnenschutz
+              - input_number.sonnenschutz_position
+              - input_number.sonnenschutz_helligkeit
               - input_number.markise_windgrenze
               - input_boolean.heizung_automatik
               - input_number.heizung_komfort
