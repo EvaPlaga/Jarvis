@@ -1,5 +1,5 @@
 name: Jarvis
-version: 0.3.0
+version: 0.4.0
 slug: jarvis
 description: Termine, Listen, Gespräche und Haussteuerung für die ganze Familie
 url: https://github.com/EvaPlaga/Jarvis
@@ -10,6 +10,8 @@ map:
     read_only: false
 # Für die Sicherung wird Jarvis kurz angehalten, damit die Datenbank vollständig ist.
 backup: cold
+# Das Sprachmodell lädt Jarvis bei Bedarf neu.
+backup_exclude: ["**/stimme/**"]
 ports:
   8080/tcp: 8080
 ports_description:

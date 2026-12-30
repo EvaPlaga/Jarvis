@@ -54,3 +54,15 @@ class HomeProvider(Protocol):
         ...
 
     def command(self, device_id: str, action: str, value: float | None) -> None: ...
+
+
+class VoiceProvider(Protocol):
+    state: str  # "loading", "ready" oder "browser" (dann liest der Browser vor)
+    voices: tuple[str, ...]
+    default: str
+
+    def prepare(self) -> None:
+        """Läuft beim Start im Hintergrund und setzt state."""
+        ...
+
+    def speak(self, text: str, voice: str) -> bytes: ...  # WAV

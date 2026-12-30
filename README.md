@@ -32,6 +32,8 @@ Unter Windows öffnet sich Jarvis von selbst im Browser, sonst öffne http://loc
 
 Lädt die Adresse nicht: Läuft Jarvis noch? Ist Tailscale auf beiden Geräten verbunden, mit demselben Konto? Sind auf der Seite [DNS](https://login.tailscale.com/admin/dns) **MagicDNS** und **HTTPS Certificates** eingeschaltet? Beim ersten Aufruf kann es etwas dauern, bis das Zertifikat da ist.
 
+**Unter Windows aktualisieren:** Schließe das schwarze Fenster, [lade die neue ZIP-Datei](https://github.com/EvaPlaga/Jarvis/archive/refs/heads/main.zip) und entpacke sie. Kopiere den Inhalt des Ordners `Jarvis-main` in deinen bisherigen Jarvis-Ordner und wähle „Dateien im Ziel ersetzen“. Starte dann wieder `start.bat`. `data`, `.env` und `jarvis.yaml` stehen nicht in der ZIP-Datei und bleiben deshalb erhalten. Lösche den alten Ordner nicht.
+
 **Touchscreen:** Lege unter „Mehr“ einen Zugang der Art „Touchscreen“ an und melde das Gerät damit an. Es zeigt nur Gemeinsames, kann Aufgaben abhaken und Geräte bedienen.
 
 ## Gespräche einrichten
@@ -39,6 +41,8 @@ Lädt die Adresse nicht: Läuft Jarvis noch? Ist Tailscale auf beiden Geräten v
 Kopiere `.env.example` nach `.env` und trage bei `ANTHROPIC_API_KEY` einen Schlüssel aus der [Claude Console](https://platform.claude.com/) ein. Abgerechnet wird nach Verbrauch, getrennt von einem Claude-Abo. Setze dort am besten ein Ausgabenlimit.
 
 Deine Nachricht und die Einträge, die Jarvis zum Antworten liest, gehen dabei an Anthropic. Ohne Schlüssel bleibt alles auf deinem Gerät, nur die Gespräche fehlen. Der Knopf „Sprechen“ nutzt die Spracherkennung des Browsers. Sie schickt Ton je nach Browser an dessen Hersteller und braucht https oder `localhost`.
+
+**Stimme:** Jarvis liest Antworten auf gesprochene Fragen vor. Die Stimme berechnet er selbst mit [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), die Texte bleiben dafür auf deinem Gerät. Beim ersten Start lädt er einmal rund 400 MB, so lange liest der Browser vor. Unter „Mehr“ wählt jedes Gerät eine von zehn Stimmen.
 
 **Ohne die App zu öffnen:** Auf dem iPhone startest du Jarvis mit „Hey Siri, Jarvis“ oder der Aktionstaste. Die Einrichtung steht in [docs/siri.md](docs/siri.md).
 
@@ -55,9 +59,9 @@ Alles Persönliche liegt in `data/`, `jarvis.yaml` und `.env`. Diese Dateien wer
 | Termine mit Wiederholung, privat oder gemeinsam | fertig |
 | Listen, Projekte, Aufgaben | fertig |
 | Erinnerungen an Termine und Aufgaben | fertig |
-| Gespräche | gebaut, mit echtem Schlüssel noch nicht getestet |
+| Gespräche | fertig, vorgelesen mit eigener Stimme |
 | Siri und Aktionstaste auf dem iPhone | gebaut, auf echtem iPhone noch nicht getestet |
 | Haus | ausgedachte Geräte; Home Assistant angebunden, noch nicht mit echtem Haus getestet |
-| Mitteilungen bei geschlossener App | gebaut, auf echten iPhones noch nicht getestet |
+| Mitteilungen bei geschlossener App | fertig, auf dem iPhone getestet |
 | Betrieb auf dem Pi und sicherer Zugang über Tailscale | gebaut, auf echtem Pi noch nicht getestet |
 | Abgleich mit anderen Kalendern | offen |

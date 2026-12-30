@@ -102,6 +102,11 @@ class PushEndpoint(BaseModel):
     endpoint: Annotated[str, StringConstraints(max_length=2000)]
 
 
+class Speech(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    voice: str
+
+
 class Chat(BaseModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
@@ -114,7 +119,7 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
     cfg = cfg or config.load()
     db = Database(cfg.data_dir / "jarvis.db")
     auth = Auth(db)
-    calendar, tasks, home = providers.build(cfg, db)
+    calendar, tasks, home, voice = providers.build(cfg, db)
     assistant = Assistant(cfg, calendar, tasks, home, client=assistant_client)
 
     push = Push(db, cfg.data_dir)
@@ -129,16 +134,17 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
         if auth.needs_setup():
             logging.getLogger("uvicorn.error").info("Einrichtungscode für die erste Anmeldung: %s", auth.setup_code)
         threading.Thread(target=reminders.run, daemon=True).start()
+        threading.Thread(target=voice.prepare, daemon=True).start()
         yield
         reminders.stop.set()
 
     app = FastAPI(title="Jarvis", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.auth, app.state.push, app.state.reminders = auth, push, reminders
+    app.state.auth, app.state.push, app.state.reminders, app.state.voice = auth, push, reminders, voice
 
     @app.middleware("http")
     async def headers(request, call_next):
         response = await call_next(request)
-        response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Cache-Control"] = "no-store" if request.url.path.startswith("/api") else "no-cache"
         return response
@@ -263,6 +269,7 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
             "home_error": home_error,
             "home_demo": cfg.home == "demo",
             "assistant": {"name": cfg.assistant_name, "ready": assistant.ready},
+            "voice": {"state": voice.state, "voices": voice.voices, "default": voice.default},
         }
 
     @app.get("/api/users")
@@ -308,6 +315,10 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
     @app.post("/api/chat")
     def chat(body: Chat, user: Person):
         return {"text": assistant.ask(user, body.text)}
+
+    @app.post("/api/speech")
+    def speech(body: Speech, user: Person):
+        return Response(voice.speak(body.text, body.voice), media_type="audio/wav")
 
     @app.delete("/api/chat", status_code=204)
     def reset_chat(user: Person):

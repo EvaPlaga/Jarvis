@@ -21,6 +21,8 @@ class Config:
     assistant_name: str = "Jarvis"
     assistant_model: str = "claude-opus-5-6"
     assistant_rules: str = "Antworte kurz und freundlich auf Deutsch und duze alle."
+    voice: str = "lokal"
+    voice_name: str = "M2"
     home: str = "demo"
     home_url: str = ""
     home_devices: list[dict] = field(default_factory=list)
@@ -43,6 +45,7 @@ def load(path: Path | None = None) -> Config:
     raw = raw or {}
     assistant = raw.get("assistent") or {}
     home = raw.get("haus") or {}
+    voice = raw.get("stimme") or {}
     base = Config()
     return Config(
         household=raw.get("haushalt", base.household),
@@ -52,6 +55,8 @@ def load(path: Path | None = None) -> Config:
         assistant_name=assistant.get("name", base.assistant_name),
         assistant_model=assistant.get("modell", base.assistant_model),
         assistant_rules=assistant.get("regeln", base.assistant_rules),
+        voice=voice.get("anbieter", base.voice),
+        voice_name=voice.get("sprecher", base.voice_name),
         home=home.get("anbieter", base.home),
         home_url=home.get("url", ""),
         home_devices=home.get("geraete") or [],

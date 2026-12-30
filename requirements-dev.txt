@@ -1,2 +1,4 @@
 -r app/requirements.txt
+numpy>=2
+num2words==0.5.14
 pytest>=9,<10
