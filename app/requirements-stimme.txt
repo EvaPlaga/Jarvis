@@ -1,0 +1,3 @@
+# Vorlesestimme auf dem eigenen Gerät. Fehlt sie, liest der Browser vor.
+num2words==0.5.14
+supertonic==1.3.1

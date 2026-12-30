@@ -297,6 +297,7 @@ const views = {
   mehr: ["Mehr", () => [
     h("h1", {}, "Einstellungen"),
     pushCard(),
+    voiceCard(),
     data.me.role === "admin" && userCard(),
     data.me.role === "admin" && h("section", { className: "card" }, h("h2", {}, "Sicherung"),
       h("p", { className: "soft" }, "Enthält alle Personen, Termine und Listen, auch private. Bewahre die Datei sicher auf. Auf einem neuen Gerät spielst du sie beim Einrichten ein."),
@@ -443,11 +444,103 @@ function userCard() {
 
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 
-function speak(text) {
+const VOICE = "stimme";
+const player = new Audio();
+let speaking = 0;
+
+const chosenVoice = () => {
+  const saved = localStorage.getItem(VOICE);
+  return data.voice.voices.includes(saved) ? saved : data.voice.default;
+};
+
+// iPhones spielen Ton nur ab, wenn der Player beim Tippen schon einmal lief. Dafür reicht ein stiller Ton.
+function unlockPlayer() {
+  const bytes = new Uint8Array(46);
+  const view = new DataView(bytes.buffer);
+  const word = (at, value) => [...value].forEach((c, i) => { bytes[at + i] = c.charCodeAt(0); });
+  word(0, "RIFF"); view.setUint32(4, 38, true); word(8, "WAVEfmt "); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, 8000, true);
+  view.setUint32(28, 16000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  word(36, "data"); view.setUint32(40, 2, true);
+  speaking++;
+  play(new Blob([bytes], { type: "audio/wav" })).catch(() => {});
+}
+
+function play(blob) {
+  const url = URL.createObjectURL(blob);
+  return new Promise((resolve, reject) => {
+    player.onended = player.onpause = resolve;
+    player.onerror = reject;
+    player.src = url;
+    player.play().catch(reject);
+  }).finally(() => URL.revokeObjectURL(url));
+}
+
+async function fetchSpeech(text) {
+  const response = await fetch("/api/speech", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, voice: chosenVoice() }),
+  });
+  if (!response.ok) throw new Error("Die Stimme ist gerade nicht erreichbar.");
+  return response.blob();
+}
+
+// Teilt nur an Satzenden, nach denen ein neuer Satz beginnt, nicht nach "5." oder "z. B.".
+function sentences(text) {
+  const parts = [];
+  for (const part of text.split(/(?<=[^\s\d.]{2}[.!?:]|[!?])\s+(?=[„"A-ZÄÖÜ\d])|\n+/)) {
+    if (!/[\p{L}\d]/u.test(part)) continue;
+    if (parts.length > 1 && parts.at(-1).length + part.length < 200) parts[parts.length - 1] += ` ${part}`;
+    else parts.push(...(part.match(/.{1,900}(?:\s|$)|.{1,900}/gs) ?? []));
+  }
+  return parts;
+}
+
+// Der erste Satz erklingt, während der nächste noch berechnet wird.
+async function speak(text) {
+  const run = ++speaking;
+  if (data.voice.state !== "ready") return speakInBrowser(text);
+  const parts = sentences(text);
+  let next = parts.length ? fetchSpeech(parts[0]) : null;
+  for (let i = 0; i < parts.length; i++) {
+    let sound;
+    try {
+      sound = await next;
+    } catch {
+      if (run === speaking) speakInBrowser(parts.slice(i).join(" "));
+      return;
+    }
+    if (run !== speaking) return;
+    next = i + 1 < parts.length ? fetchSpeech(parts[i + 1]) : null;
+    next?.catch(() => {});
+    try {
+      await play(sound);
+    } catch {
+      return toast("Der Ton ließ sich nicht abspielen.");
+    }
+    if (run !== speaking) return;
+  }
+}
+
+function speakInBrowser(text) {
   if (!("speechSynthesis" in window)) return;
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "de-DE";
   speechSynthesis.speak(utterance);
+}
+
+function voiceCard() {
+  const { state, voices } = data.voice;
+  if (state === "browser") return null;
+  const label = (v) => `${v[0] === "M" ? "Männlich" : "Weiblich"} ${v[1]}`;
+  return h("section", { className: "card" }, h("h2", {}, "Stimme"),
+    state === "loading"
+      ? h("p", { className: "soft" }, "Die Stimme wird gerade geladen. Beim ersten Mal kann das einige Minuten dauern.")
+      : [h("p", { className: "soft" }, "Gilt für dieses Gerät. Jarvis berechnet die Stimme selbst, die Texte bleiben zu Hause."),
+        h("div", { className: "inline" },
+          h("select", { "aria-label": "Stimme", onchange: (e) => localStorage.setItem(VOICE, e.target.value) },
+            voices.map((v) => h("option", { value: v, selected: v === chosenVoice() }, label(v)))),
+          h("button", { onclick: () => { unlockPlayer(); speak(`Hallo ${data.me.name}, ich bin ${data.assistant.name}. Morgen um 15:30 Uhr steht der Zahnarzt an. Soll ich dich vorher erinnern?`); } }, "Anhören"))]);
 }
 
 async function ask(text, spoken) {
@@ -478,6 +571,7 @@ function chat() {
         type: "button",
         onclick: (e) => {
           const button = e.target;
+          unlockPlayer();
           const recognition = new Recognition();
           recognition.lang = "de-DE";
           recognition.onresult = (r) => ask(r.results[0][0].transcript, true);

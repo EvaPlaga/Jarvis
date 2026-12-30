@@ -16,6 +16,12 @@ assistent:
   regeln: |
     Antworte kurz und freundlich auf Deutsch und duze alle.
 
+stimme:
+  # "lokal" liest mit einer eigenen Stimme vor (lädt einmal rund 400 MB), "browser" mit der des Browsers.
+  anbieter: lokal
+  # M1 bis M5 klingen männlich, F1 bis F5 weiblich. Jedes Gerät kann unter "Mehr" eine andere wählen.
+  sprecher: M1
+
 haus:
   # "demo" zeigt ausgedachte Geräte, "homeassistant" steuert echte.
   anbieter: demo

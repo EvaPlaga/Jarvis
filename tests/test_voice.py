@@ -1,0 +1,55 @@
+import io
+import wave
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from jarvis.app import create_app
+from jarvis.config import Config
+from jarvis.providers.voice import spoken
+
+
+@pytest.mark.parametrize("written, said", [
+    ("Am 5.1. um 15:30 Uhr", "Am fünften Januar um fünfzehn Uhr dreißig"),
+    ("Dienstag, den 05.01.2027", "Dienstag, den fünften Januar zweitausendsiebenundzwanzig"),
+    ("Heute ist der 3. März.", "Heute ist der dritte März."),
+    ("19,5 °C und -3 °C", "neunzehn Komma fünf Grad und minus drei Grad"),
+    ("**Milch** 2 l für 1.250 €", "Milch zwei Liter für eintausendzweihundertfünfzig Euro"),
+    ("Um 1:00 Uhr", "Um ein Uhr"),
+])
+def test_numbers_are_written_out(written, said):
+    assert spoken(written) == said
+
+
+class FakeEngine:
+    sample_rate = 44100
+
+    def __init__(self):
+        self.said = []
+        self.model = SimpleNamespace(text_processor=SimpleNamespace(
+            validate_text=lambda text: (True, [c for c in text if c == "🥛"])))
+
+    def get_voice_style(self, name):
+        return name
+
+    def synthesize(self, text, voice_style, lang):
+        self.said.append((text, voice_style, lang))
+        return np.array([[0.0, 1.0, -2.0]], dtype=np.float32), 0.1
+
+
+def test_speech(tmp_path):
+    app = create_app(Config(data_dir=tmp_path))
+    anna = TestClient(app)
+    body = {"text": "Milch 🥛", "voice": "M2"}
+    assert anna.post("/api/speech", json=body).status_code == 401
+    anna.post("/api/setup", json={"code": app.state.auth.setup_code, "name": "Anna", "password": "geheim123"})
+    assert anna.get("/api/overview").json()["voice"]["state"] == "loading"
+    assert anna.post("/api/speech", json=body).status_code == 502
+    voice = app.state.voice
+    voice.engine, voice.state = FakeEngine(), "ready"
+    with wave.open(io.BytesIO(anna.post("/api/speech", json=body).content)) as sound:
+        assert (sound.getframerate(), sound.getnframes()) == (44100, 3)
+    assert voice.engine.said == [("Milch ", "M2", "de")]
+    assert anna.post("/api/speech", json={**body, "voice": "../x"}).status_code == 502
