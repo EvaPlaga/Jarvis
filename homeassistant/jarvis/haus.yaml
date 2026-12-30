@@ -65,11 +65,20 @@ views:
               - input_number.heizung_komfort
               - input_number.heizung_absenkung
       - cards:
+          # Nur sichtbar, solange das jeweilige Gerät simuliert ist
           - type: entities
-            show_header_toggle: false
-            title: Simulation (entfällt mit echten Geräten)
-            entities:
-              - input_number.sim_wind
-              - input_boolean.sim_regen
-              - input_select.sim_waschmaschine
-              - input_number.sim_temperatur_1
+            entities: [input_number.sim_wind]
+            visibility:
+              - {condition: state, entity: input_number.sim_wind, state_not: unavailable}
+          - type: entities
+            entities: [input_boolean.sim_regen]
+            visibility:
+              - {condition: state, entity: input_boolean.sim_regen, state_not: unavailable}
+          - type: entities
+            entities: [input_select.sim_waschmaschine]
+            visibility:
+              - {condition: state, entity: input_select.sim_waschmaschine, state_not: unavailable}
+          - type: entities
+            entities: [input_number.sim_temperatur_1]
+            visibility:
+              - {condition: state, entity: input_number.sim_temperatur_1, state_not: unavailable}

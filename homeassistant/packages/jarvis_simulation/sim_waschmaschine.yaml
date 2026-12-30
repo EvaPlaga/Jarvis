@@ -1,0 +1,11 @@
+# Simulation: Waschmaschine. Diese Datei löschen, sobald die echten Geräte angeschlossen sind.
+input_select:
+  sim_waschmaschine:
+    name: Simulation Waschmaschine
+    # Dieselben Zustände wie in der offiziellen Miele-Einbindung
+    options: ["off", "on", programmed, waiting_to_start, in_use, pause, program_ended, failure]
+
+template:
+  - sensor:
+      - name: Waschmaschine Status
+        state: "{{ states('input_select.sim_waschmaschine') }}"
