@@ -18,7 +18,7 @@ Die Automatik für Rollos und Heizung ist nach der Einrichtung aus.
 deshalb braucht `sensor.wind` einen echten Windsensor am Haus.
 
 Für den Alltag ist die Jarvis-App da. Welche Geräte sie zeigt, steht in ihrer `jarvis.yaml`,
-Beispiele in [jarvis.example.yaml](../jarvis.example.yaml).
+mehr dazu in [docs/anpassen.md](../docs/anpassen.md).
 
 Dieses Repo ist öffentlich. Adresse, Passwörter und Schlüssel gehören nicht hinein.
 
