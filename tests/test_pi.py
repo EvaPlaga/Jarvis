@@ -42,7 +42,7 @@ def home(tmp_path):
     for name in ("Anna", "Ben"):
         push.subscribe(people[name], device(name[0])["endpoint"], "x", "y", "https://jarvis.example.ts.net")
     clock = SimpleNamespace(now=datetime(2027, 1, 5, 12, 0))
-    calendar, tasks = LocalCalendar(db), LocalTasks(db, ZONE)
+    calendar, tasks = LocalCalendar(db, lambda: clock.now), LocalTasks(db, ZONE)
     reminders = Reminders([calendar, tasks], push, db, lambda: clock.now)
     reminders.check()
     return SimpleNamespace(db=db, people=people, sent=sent, push=push, clock=clock,
@@ -68,6 +68,26 @@ def test_reminders_reach_the_right_people_once(home):
     home.clock.now += timedelta(seconds=20)
     home.reminders.check()
     assert len(home.sent) == 4
+
+
+def test_short_notice_event_reminds_immediately_and_once(home):
+    home.clock.now += timedelta(seconds=5)
+    add_event(home, "Anna", "Gleich", datetime(2027, 1, 5, 12, 5), 10, shared=False)
+    add_event(home, "Anna", "Vorbei", datetime(2027, 1, 5, 11, 0), 10, shared=False)
+    for _ in range(40):
+        home.clock.now += timedelta(seconds=20)
+        home.reminders.check()
+    assert home.sent == [("A", "Gleich")]
+
+
+def test_push_test_reports_failure(anna):
+    endpoint = {"endpoint": device("A")["endpoint"]}
+    assert anna.post("/api/push/test", json=endpoint).status_code == 502
+    assert anna.post("/api/push", json=device("A")).status_code == 204
+    push, sent = anna.app.state.push, []
+    push.send = lambda sub, data, **kw: sent.append(sub["endpoint"])
+    assert anna.post("/api/push/test", json=endpoint).status_code == 204
+    assert sent == [endpoint["endpoint"]]
 
 
 def test_repeating_event_reminds_every_time(home):

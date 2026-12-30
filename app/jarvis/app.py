@@ -220,16 +220,18 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
         if not allowed(body.endpoint):
             raise HTTPException(400, "Dieser Mitteilungsdienst wird nicht unterstützt.")
         # Die Dienste verlangen eine Kontaktangabe. Die eigene Adresse verrät am wenigsten.
-        origin = f"https://{request.url.netloc}" if request.url.scheme == "https" else "mailto:jarvis@example.com"
+        origin = f"https://{request.url.hostname}" if request.url.scheme == "https" else "mailto:jarvis@example.com"
         push.subscribe(user, body.endpoint, body.keys.p256dh, body.keys.auth, origin)
 
     @app.post("/api/push/remove", status_code=204)
     def push_unsubscribe(body: PushEndpoint, user: Person):
         push.unsubscribe(user, body.endpoint)
 
-    @app.post("/api/push/test")
-    def push_test(user: Person):
-        return {"sent": push.notify(cfg.assistant_name, "Mitteilungen funktionieren.", "test", user.id)}
+    @app.post("/api/push/test", status_code=204)
+    def push_test(body: PushEndpoint, user: Person):
+        if not push.notify(cfg.assistant_name, "Mitteilungen funktionieren.", "test", user.id, body.endpoint):
+            raise HTTPException(502, "Die Testmitteilung konnte nicht verschickt werden. Schalte die Mitteilungen "
+                                     "aus und wieder ein. Den Grund nennt das Protokoll von Jarvis.")
 
     @app.post("/api/logout")
     def logout(response: Response, user: Anyone, jarvis: Annotated[str, Cookie()]):

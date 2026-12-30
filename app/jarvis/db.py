@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 # Spalten, die nach der ersten Version dazukamen: Tabelle, Spalte, Typ.
-ADDED = [("events", "remind", "INTEGER")]
+ADDED = [("events", "remind", "INTEGER"), ("events", "created", "TEXT")]
 
 
 class Database:

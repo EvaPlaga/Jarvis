@@ -37,8 +37,8 @@ def occurrences(first: datetime, duration: timedelta, repeat: str, start: dateti
 
 
 class LocalCalendar:
-    def __init__(self, db: Database):
-        self.db = db
+    def __init__(self, db: Database, now):
+        self.db, self.now = db, now
 
     def events(self, user: User, start: datetime, end: datetime) -> list[dict]:
         with self.db.connect() as con:
@@ -63,9 +63,10 @@ class LocalCalendar:
     def add(self, user: User, *, title, start, end, all_day, location, repeat, shared, remind) -> int:
         with self.db.connect() as con:
             return con.execute(
-                "INSERT INTO events (title, start, end, all_day, location, repeat, shared, remind, owner_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (title, _iso(start), _iso(end), all_day, location, repeat, shared, remind, user.id),
+                "INSERT INTO events (title, start, end, all_day, location, repeat, shared, remind, owner_id, created) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (title, _iso(start), _iso(end), all_day, location, repeat, shared, remind, user.id,
+                 self.now().isoformat()),
             ).lastrowid
 
     def delete(self, user: User, event_id: int) -> None:
@@ -82,7 +83,14 @@ class LocalCalendar:
         for row in rows:
             lead = timedelta(minutes=row["remind"])
             first = datetime.fromisoformat(row["start"])
-            for begin in occurrences(first, timedelta(0), row["repeat"], start + lead, end + lead):
+            created = datetime.fromisoformat(row["created"]) if row["created"] else None
+            for begin in occurrences(first, timedelta(0), row["repeat"], start, end + lead):
+                due = begin - lead
+                # Kurzfristig eingetragen, der Zeitpunkt der Erinnerung ist schon vorbei: sofort erinnern.
+                if created and due < created <= begin:
+                    due = created
+                if not start <= due < end:
+                    continue
                 when = f"{begin:%d.%m.}" + ("" if row["all_day"] else f" um {begin:%H:%M} Uhr")
                 result.append({
                     "key": f"termin-{row['id']}-{_iso(begin)}", "title": row["title"],

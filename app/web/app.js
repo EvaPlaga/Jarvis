@@ -333,7 +333,7 @@ async function enablePush() {
   pushDevice = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
   const { endpoint, keys } = pushDevice.toJSON();
   await api("POST", "push", { endpoint, keys });
-  await api("POST", "push/test");
+  await api("POST", "push/test", { endpoint });
 }
 
 async function disablePush() {
@@ -356,7 +356,7 @@ function pushCard() {
     content = h("p", {}, "Dieser Browser unterstützt keine Mitteilungen.");
   } else if (pushDevice) {
     content = h("div", { className: "inline" },
-      h("button", { onclick: () => act(api("POST", "push/test"), "Testmitteilung gesendet.") }, "Testen"),
+      h("button", { onclick: () => act(api("POST", "push/test", { endpoint: pushDevice.endpoint }), "Testmitteilung gesendet.") }, "Testen"),
       h("button", { onclick: () => act(disablePush(), "Mitteilungen sind aus.") }, "Ausschalten"));
   } else {
     content = h("button", { className: "main", onclick: () => act(enablePush(), "Mitteilungen sind an.") }, "Auf diesem Gerät einschalten");
@@ -389,7 +389,7 @@ function eventForm() {
         title: f.get("title"), start, end, all_day: allDay, location: f.get("location"),
         repeat: f.get("repeat"), shared: f.has("shared"),
         remind: f.get("remind") === "" ? null : Number(f.get("remind")),
-      }), `Eingetragen: ${longDay(date)}.`);
+      }), `Eingetragen: ${longDay(date)}. Erinnerung: ${LEAD[f.get("remind")]}.`);
     },
   },
     h("label", { className: "field" }, "Titel", h("input", { name: "title", required: true, maxLength: 200, id: "termin-titel" })),
