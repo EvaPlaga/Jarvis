@@ -1,0 +1,42 @@
+# Staubsaugerroboter: Übersicht, Fehlermeldung und auf Wunsch Saugen, wenn alle weg sind.
+input_boolean:
+  staubsauger_bei_abwesenheit:
+    name: Saugen, wenn niemand da ist
+    icon: mdi:robot-vacuum
+
+automation:
+  - id: staubsauger_bei_abwesenheit
+    alias: Staubsauger bei Abwesenheit starten
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.abwesend
+        from: "off"
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.staubsauger_bei_abwesenheit
+        state: "on"
+      - condition: state
+        entity_id: vacuum.staubsauger
+        state: docked
+      # Höchstens ein Start am Tag, auch wenn mehrmals jemand geht
+      - condition: template
+        value_template: >
+          {% set zuletzt = this.attributes.last_triggered if this is defined else none %}
+          {{ zuletzt is none or as_local(zuletzt).date() < now().date() }}
+    actions:
+      - action: vacuum.start
+        target: {entity_id: vacuum.staubsauger}
+
+  - id: staubsauger_stoerung
+    alias: Staubsauger meldet eine Störung
+    triggers:
+      - trigger: state
+        entity_id: vacuum.staubsauger
+        to: error
+    actions:
+      - action: persistent_notification.create
+        data:
+          notification_id: staubsauger
+          title: Staubsauger
+          message: Der Staubsauger braucht Hilfe.

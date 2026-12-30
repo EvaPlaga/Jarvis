@@ -72,6 +72,7 @@ Am Beispiel von Rollo 1, für jedes Gerät einzeln:
 | Heizkörperthermostate | `climate.heizung_1` bis `climate.heizung_5` | `sim_heizung_1.yaml` bis `sim_heizung_5.yaml` |
 | Bewässerung | `switch.bewaesserung` | `sim_bewaesserung.yaml` |
 | Waschmaschine, Status | `sensor.waschmaschine_status` | `sim_waschmaschine.yaml` |
+| Staubsauger | `vacuum.staubsauger` | `sim_staubsauger.yaml` |
 | Licht | `light.licht_1` | `sim_licht.yaml` |
 
 **Markise:** Ersetze sie erst, wenn ein echter Windsensor da ist. Sonst schützt nur der

@@ -16,6 +16,7 @@ views:
           - {type: tile, entity: sensor.waschmaschine_status, name: Waschmaschine, icon: mdi:washing-machine}
           - {type: tile, entity: switch.bewaesserung, name: Bewässerung, icon: mdi:sprinkler}
           - {type: tile, entity: light.licht_1, name: Licht}
+          - {type: tile, entity: vacuum.staubsauger, name: Staubsauger, features: [{type: vacuum-commands, commands: [start_pause, return_home]}]}
       - cards:
           - {type: heading, heading: Rollos und Markise, icon: mdi:window-shutter}
           - {type: tile, entity: cover.alle_rollos, name: Alle Rollos, grid_options: {columns: full}, features: [{type: cover-open-close}]}
@@ -64,6 +65,7 @@ views:
               - input_boolean.heizung_automatik
               - input_number.heizung_komfort
               - input_number.heizung_absenkung
+              - input_boolean.staubsauger_bei_abwesenheit
       - cards:
           # Nur sichtbar, solange das jeweilige Gerät simuliert ist
           - type: entities
@@ -82,3 +84,7 @@ views:
             entities: [input_number.sim_temperatur_1]
             visibility:
               - {condition: state, entity: input_number.sim_temperatur_1, state_not: unavailable}
+          - type: entities
+            entities: [input_select.sim_staubsauger]
+            visibility:
+              - {condition: state, entity: input_select.sim_staubsauger, state_not: unavailable}
