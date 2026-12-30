@@ -9,7 +9,7 @@ from .auth import AuthError
 from .db import Database
 
 MAX_BYTES = 100 * 1024 * 1024
-# Reihenfolge wegen der Verweise. Anmeldungen und Mitteilungsgeräte gelten nur für das alte Gerät.
+# Reihenfolge wegen der Verweise. Anmeldungen, Siri-Schlüssel und Mitteilungsgeräte gelten nur für das alte Gerät.
 TABLES = ("users", "events", "lists", "tasks")
 
 
@@ -20,6 +20,7 @@ def create(db: Database) -> bytes:
             con.backup(copy)
             copy.execute("DELETE FROM sessions")
             copy.execute("DELETE FROM push")
+            copy.execute("DELETE FROM siri_keys")
             copy.commit()
             copy.execute("VACUUM")
         return path.read_bytes()

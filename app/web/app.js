@@ -16,6 +16,7 @@ let data = null;
 let view = "heute";
 let users = [];
 let pushDevice = null;
+let siri = { active: false, key: null };
 const bubbles = [];
 
 // --- Hilfen ---------------------------------------------------------------
@@ -298,6 +299,7 @@ const views = {
     h("h1", {}, "Einstellungen"),
     pushCard(),
     voiceCard(),
+    siriCard(),
     data.me.role === "admin" && userCard(),
     data.me.role === "admin" && h("section", { className: "card" }, h("h2", {}, "Sicherung"),
       h("p", { className: "soft" }, "Enthält alle Personen, Termine und Listen, auch private. Bewahre die Datei sicher auf. Auf einem neuen Gerät spielst du sie beim Einrichten ein."),
@@ -307,7 +309,7 @@ const views = {
         className: "form",
         onsubmit: (e) => {
           e.preventDefault();
-          act(api("PUT", "password", Object.fromEntries(new FormData(e.target))), "Passwort geändert. Andere Geräte sind abgemeldet.");
+          act(api("PUT", "password", Object.fromEntries(new FormData(e.target))), "Passwort geändert. Andere Geräte und Siri sind abgemeldet.");
         },
       },
         h("label", { className: "field" }, "Bisheriges Passwort", h("input", { name: "old", type: "password", required: true, autocomplete: "current-password" })),
@@ -366,8 +368,53 @@ function pushCard() {
     h("p", { className: "soft" }, "Jarvis erinnert dich an Termine und Aufgaben, auch wenn die App geschlossen ist."), content);
 }
 
+// --- Siri -------------------------------------------------------------------
+
+async function loadSettings() {
+  if (data.me.role === "admin") users = await api("GET", "users").catch(() => users);
+  siri.active = await api("GET", "siri/key").then((s) => s.active, () => siri.active);
+}
+
+async function createSiriKey() {
+  siri = { active: true, key: (await api("POST", "siri/key")).key };
+}
+
+async function deleteSiriKey() {
+  await api("DELETE", "siri/key");
+  siri = { active: false, key: null };
+}
+
+function copyField(label, value) {
+  return h("div", { className: "copy" },
+    h("label", { className: "field" }, label, h("input", { value, readOnly: true, onfocus: (e) => e.target.select() })),
+    h("button", {
+      "aria-label": `${label} kopieren`,
+      onclick: () => navigator.clipboard.writeText(value).then(() => toast("Kopiert."), () => toast("Bitte den Text markieren und selbst kopieren.")),
+    }, "Kopieren"));
+}
+
+function siriCard() {
+  const name = data.assistant.name;
+  const secure = location.protocol === "https:";
+  const create = () => act(createSiriKey(), "Schlüssel erstellt.");
+  return h("section", { className: "card" }, h("h2", {}, "Siri und Aktionstaste"),
+    h("p", { className: "soft" }, `Sprich mit ${name}, ohne die App zu öffnen. Dafür legst du auf dem iPhone einmal einen Kurzbefehl an.`),
+    h("a", { href: "https://github.com/EvaPlaga/Jarvis/blob/main/docs/siri.md", target: "_blank", rel: "noreferrer" }, "Anleitung öffnen"),
+    !secure && h("p", {}, "Öffne Jarvis auf dem iPhone über die sichere Adresse, die mit https beginnt. Dort bekommst du die Angaben für den Kurzbefehl."),
+    secure && siri.key && [
+      copyField("Adresse", `${location.origin}/api/siri`),
+      copyField("Schlüssel", `Bearer ${siri.key}`),
+      h("p", { className: "small soft" }, "Der Schlüssel wird nur jetzt angezeigt. Wer ihn hat, kann in deinem Namen mit Jarvis sprechen. Teile deshalb auch den fertigen Kurzbefehl nicht.")],
+    siri.active && !siri.key && h("p", {}, "Ein Schlüssel ist eingerichtet. Ein neuer ersetzt ihn, dann musst du den Kurzbefehl anpassen."),
+    h("div", { className: "inline" },
+      secure && !siri.active && h("button", { className: "main", onclick: create }, "Schlüssel erstellen"),
+      secure && siri.active && h("button", { onclick: (e) => confirmFirst(e.target, "Alten ersetzen?", create) }, "Neuer Schlüssel"),
+      siri.active && h("button", { onclick: (e) => confirmFirst(e.target, "Wirklich?", () => act(deleteSiriKey(), "Siri hat keinen Zugang mehr.")) }, "Zugang entfernen")));
+}
+
 async function logout() {
   await disablePush().catch(() => {});
+  siri = { active: false, key: null };
   if (await act(api("POST", "logout"))) bubbles.length = 0;
 }
 
@@ -610,8 +657,9 @@ function render() {
         "aria-current": key === view ? "page" : null,
         onclick: async () => {
           view = key;
+          siri.key = null;
           if (key === "mehr") {
-            if (data.me.role === "admin") users = await api("GET", "users").catch(() => users);
+            await loadSettings();
             pushDevice = await Promise.race([currentPush().catch(() => null), new Promise((r) => setTimeout(r, 1000, null))]);
           }
           render();
@@ -671,7 +719,7 @@ root.addEventListener("input", (e) => { if (e.target.closest("form")) dirty = tr
 
 async function refresh(force = false) {
   data = await api("GET", "overview");
-  if (view === "mehr" && data.me.role === "admin") users = await api("GET", "users");
+  if (view === "mehr" && !isDisplay()) await loadSettings();
   remind();
   if (force || !dirty) render();
 }

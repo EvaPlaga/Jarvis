@@ -179,23 +179,25 @@ class Assistant:
     def reset(self, user: User) -> None:
         self.chats.pop(user.id, None)
 
-    def ask(self, user: User, text: str) -> str:
+    def ask(self, user: User, text: str, siri: bool = False) -> str:
         if not self.ready:
             raise AssistantError("Für Gespräche fehlt noch der Schlüssel ANTHROPIC_API_KEY in der Datei .env.")
         lock = self.locks.setdefault(user.id, threading.Lock())
         if not lock.acquire(blocking=False):
             raise AssistantError("Ich bin noch mit deiner letzten Nachricht beschäftigt.")
         try:
-            return self._ask(user, text)
+            return self._ask(user, text, siri)
         finally:
             lock.release()
 
-    def _ask(self, user: User, text: str) -> str:
+    def _ask(self, user: User, text: str, siri: bool) -> str:
         last, history = self.chats.get(user.id, (0.0, []))
         if time.time() - last > IDLE_SECONDS or len(history) > MAX_MESSAGES:
             history = []
         now = datetime.now(self.cfg.timezone).replace(tzinfo=None)
         context = f"[{WEEKDAYS[now.weekday()]}, {now:%Y-%m-%d %H:%M}, es schreibt {user.name}]"
+        if siri:
+            context += " [Diktiert über Siri, Hörfehler sind möglich. Siri liest die Antwort vor: höchstens drei kurze Sätze.]"
         messages = [*history, {"role": "user", "content": f"{context}\n{text}"}]
         tools = build_tools(user, *self.services)
         by_name = {tool.name: tool for tool in tools}

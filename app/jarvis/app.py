@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, NaiveDatetime, StringConstraints, model_validator
 
@@ -109,6 +109,10 @@ class Speech(BaseModel):
 
 class Chat(BaseModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
+class SiriText(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)] = ""
 
 
 def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastAPI:
@@ -319,6 +323,31 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
     @app.delete("/api/chat", status_code=204)
     def reset_chat(user: Person):
         assistant.reset(user)
+
+    @app.get("/api/siri/key")
+    def siri_status(user: Person):
+        return {"active": auth.has_siri_key(user.id)}
+
+    @app.post("/api/siri/key", status_code=201)
+    def create_siri_key(user: Person):
+        return {"key": auth.create_siri_key(user.id)}
+
+    @app.delete("/api/siri/key", status_code=204)
+    def delete_siri_key(user: Person):
+        auth.delete_siri_key(user.id)
+
+    @app.post("/api/siri", response_class=PlainTextResponse)
+    def siri(body: SiriText, authorization: Annotated[str, Header()] = ""):
+        """Antwortet immer mit reinem Text, auch bei Fehlern, weil Siri die Antwort so vorliest, wie sie kommt."""
+        user = auth.user_for_siri_key(authorization.removeprefix("Bearer ").strip())
+        if not user:
+            return PlainTextResponse("Der Siri-Schlüssel gilt nicht mehr. Erstelle in Jarvis unter Mehr einen neuen.", 401)
+        if not body.text:
+            return "Ich habe nichts verstanden."
+        try:
+            return assistant.ask(user, body.text, siri=True)
+        except AssistantError as error:
+            return PlainTextResponse(str(error), 503)
 
     app.mount("/", StaticFiles(directory=config.APP / "web", html=True))
     return app

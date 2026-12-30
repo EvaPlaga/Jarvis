@@ -40,6 +40,10 @@ Kopiere `.env.example` nach `.env` und trage bei `ANTHROPIC_API_KEY` einen Schl�
 
 Deine Nachricht und die Einträge, die Jarvis zum Antworten liest, gehen dabei an Anthropic. Ohne Schlüssel bleibt alles auf deinem Gerät, nur die Gespräche fehlen. Der Knopf „Sprechen“ nutzt die Spracherkennung des Browsers. Sie schickt Ton je nach Browser an dessen Hersteller und braucht https oder `localhost`.
 
+**Stimme:** Jarvis liest Antworten auf gesprochene Fragen vor. Die Stimme berechnet er selbst mit [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), die Texte bleiben dafür auf deinem Gerät. Beim ersten Start lädt er einmal rund 400 MB, so lange liest der Browser vor. Unter „Mehr“ wählt jedes Gerät eine von zehn Stimmen.
+
+**Ohne die App zu öffnen:** Auf dem iPhone startest du Jarvis mit „Hey Siri, Jarvis“ oder der Aktionstaste. Die Einrichtung steht in [docs/siri.md](docs/siri.md).
+
 ## Anpassen
 
 Kopiere `app/jarvis.example.yaml` als `jarvis.yaml` in den Hauptordner. Dort stellst du Namen, Regeln für Gespräche und Geräte ein. Wie du Jarvis für deinen eigenen Haushalt übernimmst oder andere Dienste anschließt, steht in [docs/anpassen.md](docs/anpassen.md).
@@ -53,7 +57,8 @@ Alles Persönliche liegt in `data/`, `jarvis.yaml` und `.env`. Diese Dateien wer
 | Termine mit Wiederholung, privat oder gemeinsam | fertig |
 | Listen, Projekte, Aufgaben | fertig |
 | Erinnerungen an Termine und Aufgaben | fertig |
-| Gespräche | gebaut, mit echtem Schlüssel noch nicht getestet |
+| Gespräche | fertig, vorgelesen mit eigener Stimme |
+| Siri und Aktionstaste auf dem iPhone | gebaut, auf echtem iPhone noch nicht getestet |
 | Haus | ausgedachte Geräte; Home Assistant angebunden, noch nicht mit echtem Haus getestet |
 | Mitteilungen bei geschlossener App | fertig, auf dem iPhone getestet |
 | Betrieb auf dem Pi und sicherer Zugang über Tailscale | gebaut, auf echtem Pi noch nicht getestet |
