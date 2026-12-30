@@ -1,0 +1,45 @@
+# Simulation: die beiden Somfy-Rollos. Diese Datei löschen, sobald die echten Geräte angeschlossen sind.
+input_number:
+  sim_somfy_1:
+    name: Simulation Somfy Rollo 1
+    min: 0
+    max: 100
+  sim_somfy_2:
+    name: Simulation Somfy Rollo 2
+    min: 0
+    max: 100
+
+template:
+  - cover:
+      - name: Somfy Rollo 1
+        device_class: shutter
+        position: "{{ states('input_number.sim_somfy_1') | int(0) }}"
+        stop_cover: []
+        open_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_somfy_1}
+            data: {value: 100}
+        close_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_somfy_1}
+            data: {value: 0}
+        set_cover_position:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_somfy_1}
+            data: {value: "{{ position }}"}
+      - name: Somfy Rollo 2
+        device_class: shutter
+        position: "{{ states('input_number.sim_somfy_2') | int(0) }}"
+        stop_cover: []
+        open_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_somfy_2}
+            data: {value: 100}
+        close_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_somfy_2}
+            data: {value: 0}
+        set_cover_position:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_somfy_2}
+            data: {value: "{{ position }}"}

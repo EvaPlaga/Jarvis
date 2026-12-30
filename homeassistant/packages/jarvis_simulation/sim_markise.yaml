@@ -1,0 +1,25 @@
+# Simulation: Markise. Diese Datei löschen, sobald die echten Geräte angeschlossen sind.
+input_number:
+  sim_markise:
+    name: Simulation Markise
+    min: 0
+    max: 100
+
+template:
+  - cover:
+      - name: Markise
+        device_class: awning
+        position: "{{ states('input_number.sim_markise') | int(0) }}"
+        stop_cover: []
+        open_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_markise}
+            data: {value: 100}
+        close_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_markise}
+            data: {value: 0}
+        set_cover_position:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_markise}
+            data: {value: "{{ position }}"}

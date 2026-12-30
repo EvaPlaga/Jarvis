@@ -1,0 +1,31 @@
+# Simulation: Heizkörper 2. Diese Datei löschen, sobald die echten Geräte angeschlossen sind.
+input_number:
+  sim_temperatur_2:
+    name: Simulation Temperatur 2
+    initial: 19
+    min: 5
+    max: 30
+    step: 0.5
+    unit_of_measurement: °C
+
+input_boolean:
+  sim_ventil_2:
+    name: Simulation Ventil 2
+
+template:
+  - sensor:
+      - name: Sim Temperatur 2
+        device_class: temperature
+        unit_of_measurement: °C
+        state: "{{ states('input_number.sim_temperatur_2') }}"
+
+climate:
+  - platform: generic_thermostat
+    name: Heizung 2
+    heater: input_boolean.sim_ventil_2
+    target_sensor: sensor.sim_temperatur_2
+    min_temp: 5
+    max_temp: 28
+    target_temp: 17
+    target_temp_step: 0.5
+    initial_hvac_mode: heat

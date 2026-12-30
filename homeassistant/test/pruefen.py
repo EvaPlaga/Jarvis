@@ -1,8 +1,8 @@
-"""Startet eine Kopie der Konfiguration und prüft die Automatiken mit simulierten Geräten.
+"""Richtet eine Wegwerf-Kopie mit einrichten.sh ein und prüft die Automatiken mit simulierten Geräten.
 
 Aufruf:  python3 test/pruefen.py /pfad/zu/hass
 """
-import json, pathlib, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import json, os, pathlib, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 URL = "http://127.0.0.1:8123"
 SOURCE = pathlib.Path(__file__).resolve().parent.parent
@@ -108,13 +108,54 @@ def run_checks():
     expect("Gute Nacht: alle Rollos zu", is_state("cover.alle_rollos", "closed"))
 
 
+def install(cfg):
+    """Wie auf dem Pi: Auslieferungszustand von Home Assistant, dann das Skript mit nachgebautem 'ha'."""
+    (cfg / "themes").mkdir(parents=True)
+    (cfg / "configuration.yaml").write_text(
+        "default_config:\nfrontend:\n  themes: !include_dir_merge_named themes\n"
+        "automation: !include automations.yaml\nscript: !include scripts.yaml\nscene: !include scenes.yaml\n")
+    (cfg / "automations.yaml").write_text("[]\n")
+    (cfg / "scripts.yaml").write_text("")
+    (cfg / "scenes.yaml").write_text("")
+    tools = cfg.parent / "bin"
+    tools.mkdir()
+    fake = tools / "ha"
+    fake.write_text('#!/bin/sh\nexit "${FAKE_HA_CHECK:-0}"\n')
+    fake.chmod(0o755)
+    env = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}",
+           "JARVIS_CONFIG_DIR": str(cfg), "JARVIS_QUELLE": str(SOURCE)}
+
+    def script(**extra):
+        return subprocess.run(["bash", str(SOURCE / "einrichten.sh")], env={**env, **extra}, capture_output=True, text=True)
+
+    before = (cfg / "configuration.yaml").read_text()
+    result = script(FAKE_HA_CHECK="1")
+    expect("Fehlgeschlagene Prüfung stellt alles wieder her", lambda: result.returncode == 1
+           and (cfg / "configuration.yaml").read_text() == before and not list((cfg / "packages").iterdir()), 1)
+    first = script()
+    expect(f"Einrichtung läuft durch {first.stderr}", lambda: first.returncode == 0, 1)
+
+    own = cfg / "packages/jarvis_eigene/heizzeiten.yaml"
+    gone = cfg / "packages/jarvis_simulation/sim_rollo_5.yaml"
+    own_text, gone_text = own.read_text(), gone.read_text()
+    own.write_text(own_text + "# eigen\n")
+    gone.unlink()
+    (cfg / "packages/jarvis/rollos.yaml").write_text("veraltet")
+    second = script()
+    expect("Aktualisierung behält eigene Heizzeiten und gelöschte Simulationen", lambda: second.returncode == 0
+           and own.read_text().endswith("# eigen\n") and not gone.exists()
+           and "veraltet" not in (cfg / "packages/jarvis/rollos.yaml").read_text()
+           and (cfg / "configuration.yaml").read_text().count("packages:") == 1, 1)
+    gone.write_text(gone_text)
+
+
 failures = []
 with tempfile.TemporaryDirectory() as folder:
     cfg = pathlib.Path(folder) / "cfg"
-    shutil.copytree(SOURCE, cfg)
+    install(cfg)
     # Lange Wartezeiten nur in der Testkopie verkürzen
     for name, long, short in [("markise", "00:15:00", "00:00:03"), ("garten", "00:30:00", "00:00:04")]:
-        path = cfg / "packages" / f"{name}.yaml"
+        path = cfg / "packages" / "jarvis" / f"{name}.yaml"
         text = path.read_text()
         assert text.count(long) == 1, f"{long} in {path.name} nicht eindeutig"
         path.write_text(text.replace(long, short))

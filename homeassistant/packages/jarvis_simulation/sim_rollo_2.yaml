@@ -1,0 +1,25 @@
+# Simulation: Rollo 2. Diese Datei löschen, sobald die echten Geräte angeschlossen sind.
+input_number:
+  sim_rollo_2:
+    name: Simulation Rollo 2
+    min: 0
+    max: 100
+
+template:
+  - cover:
+      - name: Rollo 2
+        device_class: shutter
+        position: "{{ states('input_number.sim_rollo_2') | int(0) }}"
+        stop_cover: []
+        open_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_2}
+            data: {value: 100}
+        close_cover:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_2}
+            data: {value: 0}
+        set_cover_position:
+          - action: input_number.set_value
+            target: {entity_id: input_number.sim_rollo_2}
+            data: {value: "{{ position }}"}

@@ -1,0 +1,23 @@
+# Simulation: Wind und Regen. Diese Datei löschen, sobald die echten Geräte angeschlossen sind.
+input_number:
+  sim_wind:
+    name: Simulation Wind
+    min: 0
+    max: 120
+    unit_of_measurement: km/h
+
+input_boolean:
+  sim_regen:
+    name: Simulation Regen
+
+template:
+  - sensor:
+      - name: Wind
+        device_class: wind_speed
+        unit_of_measurement: km/h
+        state: "{{ states('input_number.sim_wind') }}"
+        availability: "{{ has_value('input_number.sim_wind') }}"
+  - binary_sensor:
+      - name: Regen
+        device_class: moisture
+        state: "{{ is_state('input_boolean.sim_regen', 'on') }}"

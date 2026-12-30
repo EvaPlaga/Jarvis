@@ -1,19 +1,6 @@
-# Zeitplan für die fünf Heizkörper. Heizzeiten lassen sich hier ändern,
-# die Temperaturen direkt auf dem Bildschirm.
+# Zeitplan für die fünf Heizkörper. Heizzeiten stehen in
+# packages/jarvis_eigene/heizzeiten.yaml, die Temperaturen auf dem Bildschirm.
 # Fußbodenheizung und Weishaupt-Kessel folgen, wenn Regler und Modell bekannt sind.
-schedule:
-  heizzeiten:
-    name: Heizzeiten
-    monday: &werktag
-      - {from: "06:00:00", to: "22:00:00"}
-    tuesday: *werktag
-    wednesday: *werktag
-    thursday: *werktag
-    friday: *werktag
-    saturday: &wochenende
-      - {from: "07:30:00", to: "23:00:00"}
-    sunday: *wochenende
-
 input_boolean:
   heizung_automatik:
     name: Heizung nach Zeitplan

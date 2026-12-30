@@ -1,62 +1,30 @@
 # Haussteuerung
 
-Konfiguration für Home Assistant auf dem Raspberry Pi. Bis die echten Geräte
+Konfiguration für Home Assistant auf dem Raspberry Pi. Einrichtung Schritt für Schritt:
+[docs/pi-1-home-assistant.md](../docs/pi-1-home-assistant.md). Bis die echten Geräte
 angeschlossen sind, laufen alle Funktionen mit simulierten Geräten.
 
-| Datei | Inhalt |
-|---|---|
-| `configuration.yaml` | Einstieg, lädt alles andere |
-| `packages/rollos.yaml` | Alle Rollos gemeinsam, morgens auf, abends zu |
-| `packages/markise.yaml` | Einfahren bei Wind, Regen, fehlenden Wetterdaten und abends |
-| `packages/heizung.yaml` | Zeitplan für fünf Heizkörper, Absenkung bei Abwesenheit |
-| `packages/garten.yaml` | Bewässerung, höchstens 30 Minuten am Stück |
-| `packages/haushalt.yaml` | Waschmaschine fertig, „Gute Nacht“, „Haus verlassen“ |
-| `packages/simulation.yaml` | Simulierte Geräte, wird nach und nach gelöscht |
-| `dashboards/haus.yaml` | Technische Übersicht in Home Assistant |
+| Ort | Inhalt | Bei Aktualisierung |
+|---|---|---|
+| `packages/jarvis/` | Rollos, Markise, Heizung, Garten, Haushalt | wird ersetzt |
+| `jarvis/haus.yaml` | technische Übersicht „Haus“ | wird ersetzt |
+| `packages/jarvis_eigene/` | eigene Heizzeiten | bleibt |
+| `packages/jarvis_simulation/` | ein simuliertes Gerät pro Datei, wird nach und nach gelöscht | bleibt |
+| `einrichten.sh` | kopiert alles nach `/config`, prüft und startet neu | |
 
-Die Automatik für Rollos und Heizung ist nach der Einrichtung **aus**. Zuerst unter
-„Einstellungen“ Uhrzeit, Windgrenze und Temperaturen setzen, dann einschalten.
+Die Automatik für Rollos und Heizung ist nach der Einrichtung aus.
 
-## Auf den Pi bringen
+**Markise:** „Geschlossen“ heißt eingefahren. Der Schutz ist nur so gut wie der Windwert,
+deshalb braucht `sensor.wind` einen echten Windsensor am Haus.
 
-1. Home Assistant OS installieren und die erste Einrichtung durchgehen.
-2. Den Inhalt dieses Ordners (ohne `test/`) nach `/config` kopieren.
-3. Unter Entwicklerwerkzeuge die Konfiguration prüfen, dann neu starten.
-
-## Ein echtes Gerät anschließen
-
-1. Gerät in Home Assistant hinzufügen (Shelly, Overkiz für Somfy, Miele, Tuya für die Bewässerung).
-2. Seinen Block in `packages/simulation.yaml` löschen und neu starten.
-3. Dem echten Gerät dieselbe Entitäts-ID geben, zum Beispiel `cover.rollo_1`.
-
-**Markise:** „Schließen“ muss einfahren. Das vor dem ersten automatischen Lauf von Hand
-prüfen. Der Schutz ist nur so gut wie der Windwert: `sensor.wind` braucht einen echten
-Windsensor am Haus. Ein Wetterdienst kennt die Böen vor Ort nicht.
-
-## In der Jarvis-App anzeigen
-
-Die App ist die Ansicht für den Alltag, das Dashboard hier dient Einrichtung und
-Technik. In `jarvis.yaml` (nicht im Repo) unter `haus` eintragen:
-
-```yaml
-haus:
-  anbieter: homeassistant
-  url: http://homeassistant.local:8123
-  geraete:
-    - {id: cover.alle_rollos, name: Alle Rollos}
-    - {id: cover.markise, name: Markise}
-    - {id: climate.heizung_1, name: Heizung 1}
-    - {id: switch.bewaesserung, name: Bewässerung}
-    - {id: light.licht_1, name: Licht}
-```
-
-## Zugangsdaten
+Für den Alltag ist die Jarvis-App da. Welche Geräte sie zeigt, steht in ihrer `jarvis.yaml`,
+Beispiele in [jarvis.example.yaml](../jarvis.example.yaml).
 
 Dieses Repo ist öffentlich. Adresse, Passwörter und Schlüssel gehören nicht hinein.
 
 ## Testen
 
-    python3 test/pruefen.py /pfad/zu/hass
+    python3 homeassistant/test/pruefen.py /pfad/zu/hass
 
-Startet eine Kopie mit Home Assistant (geprüft mit 2026.12.4) und spielt Wind, Regen,
-Abwesenheit und die übrigen Abläufe durch.
+Richtet mit `einrichten.sh` eine Wegwerf-Kopie ein (geprüft mit Home Assistant 2026.12.4)
+und spielt Wind, Regen, Abwesenheit und die übrigen Abläufe durch.
