@@ -523,10 +523,10 @@ function play(blob) {
   }).finally(() => URL.revokeObjectURL(url));
 }
 
-async function fetchSpeech(text) {
+async function fetchSpeech(text, quick) {
   const response = await fetch("/api/speech", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, voice: chosenVoice() }),
+    body: JSON.stringify({ text, voice: chosenVoice(), quick }),
   });
   if (!response.ok) throw new Error("Die Stimme ist gerade nicht erreichbar.");
   return response.blob();
@@ -569,8 +569,9 @@ function startSpeaking() {
     while (run === speaking) {
       const part = takePart(first);
       if (/[\p{L}\d]/u.test(part)) {
+        const quick = first;
         first = false;
-        yield { part, sound: data?.voice.state === "ready" ? await fetchSpeech(part).catch(() => null) : null };
+        yield { part, sound: data?.voice.state === "ready" ? await fetchSpeech(part, quick).catch(() => null) : null };
       } else if (ended && !text) return;
       else if (!part) await new Promise((resolve) => { wake = resolve; });
     }
@@ -680,6 +681,7 @@ function chat() {
         onclick: (e) => {
           const button = e.target;
           unlockPlayer();
+          if (data.voice.state === "ready") fetch("/api/speech/warm", { method: "POST" }).catch(() => {});
           const recognition = new Recognition();
           recognition.lang = "de-DE";
           recognition.onresult = (r) => ask(r.results[0][0].transcript, true);

@@ -95,7 +95,9 @@ class BrowserVoice:
 
     def prepare(self) -> None: ...
 
-    def speak(self, text: str, voice: str) -> bytes:
+    def warm_up(self) -> None: ...
+
+    def speak(self, text: str, voice: str, quick: bool = False) -> bytes:
         raise ProviderError("Es ist keine eigene Stimme eingerichtet.")
 
 
@@ -104,13 +106,16 @@ class LocalVoice:
 
     voices = VOICES
     STEPS, MIN_STEPS = 8, 4  # Mehr Schritte klingen etwas feiner und dauern länger.
+    QUICK_STEPS = 5  # Für den ersten Satz, auf den jemand wartet
     FAST_ENOUGH = 0.35  # Rechenzeit je Sekunde Ton
+    WARM_SECONDS, IN_USE_SECONDS = 30, 10 * 60
 
     def __init__(self, folder: Path, default: str):
         if default not in VOICES:
             raise SystemExit(f"jarvis.yaml: Sprecher '{default}' gibt es nicht. Möglich: {', '.join(VOICES)}")
         self.folder, self.default, self.state = folder, default, "loading"
         self.engine, self.steps, self.lock = None, self.STEPS, threading.Lock()
+        self.used = self.ran = float("-inf")
 
     def prepare(self) -> None:
         os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -124,6 +129,7 @@ class LocalVoice:
             self._tune()
             self.state = "ready"
             log.info("Die Stimme ist bereit.")
+            threading.Thread(target=self._keep_warm, daemon=True).start()
         except ImportError:
             self.state = "browser"
             log.warning("Die eigene Stimme ist nicht installiert, der Browser liest vor.")
@@ -131,6 +137,29 @@ class LocalVoice:
             self.state = "browser"
             log.warning("Die eigene Stimme konnte nicht geladen werden (%s), der Browser liest vor. "
                         "Beim nächsten Start versucht Jarvis es erneut.", type(error).__name__)
+
+    def warm_up(self) -> None:
+        """Nach einer Pause rechnet der erste Satz oft um ein Vielfaches länger. Das fängt ein stiller Satz vorher ab."""
+        self.used = time.monotonic()
+        self._run_silently()
+
+    def _run_silently(self) -> None:
+        if self.state != "ready" or time.monotonic() - self.ran < self.WARM_SECONDS / 2 or not self.lock.acquire(blocking=False):
+            return
+        try:
+            began = time.monotonic()
+            self.engine.synthesize("Morgen steht der Zahnarzt im Kalender.", lang="de", total_steps=self.MIN_STEPS,
+                                   voice_style=self.engine.get_voice_style(self.default))
+            self.ran = time.monotonic()
+            log.info("Stimme aufgewärmt in %.1f s.", self.ran - began)
+        finally:
+            self.lock.release()
+
+    def _keep_warm(self) -> None:
+        while True:
+            time.sleep(self.WARM_SECONDS)
+            if time.monotonic() - self.used < self.IN_USE_SECONDS:
+                self._run_silently()
 
     def _load(self, threads: int | None):
         from supertonic import TTS
@@ -156,7 +185,7 @@ class LocalVoice:
         if self.steps < self.STEPS:
             log.info("Die Stimme rechnet mit %d statt %d Schritten, damit sie schneller antwortet.", self.steps, self.STEPS)
 
-    def speak(self, text: str, voice: str) -> bytes:
+    def speak(self, text: str, voice: str, quick: bool = False) -> bytes:
         if self.state != "ready":
             raise ProviderError("Die Stimme ist noch nicht bereit.")
         if voice not in VOICES:
@@ -166,11 +195,14 @@ class LocalVoice:
         text = "".join(c for c in text if c not in unknown)
         if not re.search(r"\w", text):
             raise ProviderError("Hier gibt es nichts vorzulesen.")
-        began = time.monotonic()
+        asked = time.monotonic()
         with self.lock:  # Eine Ausgabe nach der anderen, sonst werden auf dem Pi alle langsam.
+            began = time.monotonic()
             samples, _ = self.engine.synthesize(text, voice_style=self.engine.get_voice_style(voice), lang="de",
-                                                total_steps=self.steps)
-        log.info("Stimme: %.1f s für %.1f s Ton.", time.monotonic() - began, samples.size / self.engine.sample_rate)
+                                                total_steps=min(self.steps, self.QUICK_STEPS) if quick else self.steps)
+            self.used = self.ran = time.monotonic()
+        log.info("Stimme: %.1f s für %.1f s Ton, davor %.1f s gewartet.", self.ran - began,
+                 samples.size / self.engine.sample_rate, began - asked)
         out = io.BytesIO()
         with wave.open(out, "wb") as file:
             file.setnchannels(1)

@@ -78,3 +78,10 @@ def test_speech(tmp_path):
         assert (sound.getframerate(), sound.getnframes()) == (44100, 3)
     assert voice.engine.said == [("Milch ", "M2", "de")]
     assert anna.post("/api/speech", json={**body, "voice": "../x"}).status_code == 502
+    # Gerade erst gesprochen, da braucht es kein Aufwärmen.
+    assert anna.post("/api/speech/warm").status_code == 204 and len(voice.engine.said) == 1
+    voice.ran -= 60
+    assert anna.post("/api/speech/warm").status_code == 204 and len(voice.engine.said) == 2
+    voice.lock.acquire()
+    voice.ran -= 60
+    assert anna.post("/api/speech/warm").status_code == 204 and len(voice.engine.said) == 2

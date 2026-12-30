@@ -107,6 +107,7 @@ class PushEndpoint(BaseModel):
 class Speech(BaseModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
     voice: str
+    quick: bool = False
 
 
 class Chat(BaseModel):
@@ -345,7 +346,11 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
 
     @app.post("/api/speech")
     def speech(body: Speech, user: Person):
-        return Response(voice.speak(body.text, body.voice), media_type="audio/wav")
+        return Response(voice.speak(body.text, body.voice, body.quick), media_type="audio/wav")
+
+    @app.post("/api/speech/warm", status_code=204)
+    def warm_up(_: Person):
+        voice.warm_up()
 
     @app.delete("/api/chat", status_code=204)
     def reset_chat(user: Person):
