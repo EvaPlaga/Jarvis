@@ -1,0 +1,154 @@
+"""Startet eine Kopie der Konfiguration und prüft die Automatiken mit simulierten Geräten.
+
+Aufruf:  python3 test/pruefen.py /pfad/zu/hass
+"""
+import json, pathlib, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+
+URL = "http://127.0.0.1:8123"
+SOURCE = pathlib.Path(__file__).resolve().parent.parent
+token = None
+
+
+def call_api(path, data=None, form=False):
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    if data is not None:
+        headers["Content-Type"] = "application/x-www-form-urlencoded" if form else "application/json"
+        data = (urllib.parse.urlencode(data) if form else json.dumps(data)).encode()
+    with urllib.request.urlopen(urllib.request.Request(URL + path, data, headers), timeout=20) as a:
+        return json.loads(a.read() or "null")
+
+
+def service(name, entity=None, **data):
+    if entity:
+        data["entity_id"] = entity
+    call_api("/api/services/" + name.replace(".", "/"), data)
+
+
+def state_of(entity):
+    return call_api("/api/states/" + entity)
+
+
+def expect(text, condition, seconds=8):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if condition():
+            print("ok     ", text)
+            return
+        time.sleep(0.2)
+    print("FEHLER ", text)
+    failures.append(text)
+
+
+def is_state(entity, value):
+    return lambda: state_of(entity)["state"] == value
+
+
+def targets_are(value):
+    return lambda: all(state_of(f"climate.heizung_{i}")["attributes"]["temperature"] == value for i in range(1, 6))
+
+
+def run_checks():
+    missing = [z["entity_id"] for z in call_api("/api/states") if z["state"] == "unavailable"]
+    expect(f"alle Geräte verfügbar {missing}", lambda: not missing, 1)
+
+    service("cover.open_cover", "cover.alle_rollos")
+    expect("alle sieben Rollos fahren auf", lambda: all(
+        state_of(f"cover.{r}")["state"] == "open"
+        for r in ["rollo_1", "rollo_2", "rollo_3", "rollo_4", "rollo_5", "somfy_rollo_1", "somfy_rollo_2"]))
+
+    service("cover.stop_cover", "cover.rollo_1")
+
+    service("input_number.set_value", "input_number.markise_windgrenze", value=30)
+    service("input_number.set_value", "input_number.sim_wind", value=10)
+    expect("Markise nach ruhiger Zeit freigegeben", is_state("binary_sensor.markise_gesperrt", "off"), 15)
+    service("cover.open_cover", "cover.markise")
+    time.sleep(1)
+    expect("Markise fährt aus und bleibt draußen", is_state("cover.markise", "open"))
+    service("input_number.set_value", "input_number.sim_wind", value=45)
+    expect("Sperre bei 45 km/h Wind", is_state("binary_sensor.markise_gesperrt", "on"))
+    expect("Markise fährt bei Wind ein", is_state("cover.markise", "closed"))
+    service("cover.open_cover", "cover.markise")
+    expect("Markise fährt trotz Handbefehl wieder ein", is_state("cover.markise", "closed"))
+    service("input_number.set_value", "input_number.sim_wind", value=5)
+    time.sleep(1)
+    expect("Sperre bleibt nach dem Wind noch aktiv", is_state("binary_sensor.markise_gesperrt", "on"), 2)
+
+    service("input_number.set_value", "input_number.heizung_komfort", value=21)
+    service("input_number.set_value", "input_number.heizung_absenkung", value=17.5)
+    service("input_boolean.turn_on", "input_boolean.heizung_automatik")
+    target = 21 if state_of("schedule.heizzeiten")["state"] == "on" else 17.5
+    expect(f"Heizung folgt dem Zeitplan ({target} °C)", targets_are(target))
+    service("light.turn_on", "light.licht_1")
+    service("switch.turn_on", "switch.bewaesserung")
+    service("script.haus_verlassen")
+    expect("Haus verlassen: Heizung abgesenkt", targets_are(17.5))
+    expect("Haus verlassen: Licht aus", is_state("light.licht_1", "off"))
+    expect("Haus verlassen: Wasser aus", is_state("switch.bewaesserung", "off"))
+    service("script.wieder_da")
+    expect("Wieder da: Heizung folgt dem Zeitplan", targets_are(target))
+
+    service("input_boolean.turn_on", "input_boolean.sim_regen")
+    expect("Regen erkannt", is_state("binary_sensor.regen", "on"))
+    service("script.turn_on", "script.garten_bewaessern")
+    time.sleep(1)
+    expect("Keine Bewässerung bei Regen", is_state("switch.bewaesserung", "off"), 1)
+    service("input_boolean.turn_off", "input_boolean.sim_regen")
+    expect("Regen vorbei", is_state("binary_sensor.regen", "off"))
+    service("script.turn_on", "script.garten_bewaessern", variables={"minuten": 5})
+    expect("Bewässerung startet", is_state("switch.bewaesserung", "on"))
+    expect("Sicherung schaltet Wasser ab", is_state("switch.bewaesserung", "off"))
+
+    before = state_of("automation.waschmaschine_ist_fertig")["attributes"]["last_triggered"]
+    service("input_select.select_option", "input_select.sim_waschmaschine", option="in_use")
+    service("input_select.select_option", "input_select.sim_waschmaschine", option="program_ended")
+    expect("Meldung, wenn die Wäsche fertig ist", lambda: state_of(
+        "automation.waschmaschine_ist_fertig")["attributes"]["last_triggered"] != before)
+
+    service("script.gute_nacht")
+    expect("Gute Nacht: alle Rollos zu", is_state("cover.alle_rollos", "closed"))
+
+
+failures = []
+with tempfile.TemporaryDirectory() as folder:
+    cfg = pathlib.Path(folder) / "cfg"
+    shutil.copytree(SOURCE, cfg)
+    # Lange Wartezeiten nur in der Testkopie verkürzen
+    for name, long, short in [("markise", "00:15:00", "00:00:03"), ("garten", "00:30:00", "00:00:04")]:
+        path = cfg / "packages" / f"{name}.yaml"
+        text = path.read_text()
+        assert text.count(long) == 1, f"{long} in {path.name} nicht eindeutig"
+        path.write_text(text.replace(long, short))
+    log = open(pathlib.Path(folder) / "hass.txt", "w+")
+    hass = subprocess.Popen([sys.argv[1], "-c", str(cfg)], stdout=log, stderr=log)
+    try:
+        for _ in range(240):
+            try:
+                call_api("/api/onboarding")
+                break
+            except (urllib.error.URLError, OSError):
+                time.sleep(0.5)
+        # Wegwerf-Benutzer in der Wegwerf-Kopie
+        code = call_api("/api/onboarding/users", dict(client_id=URL + "/", name="Test", username="test", password="test", language="de"))["auth_code"]
+        token = call_api("/auth/token", dict(client_id=URL + "/", grant_type="authorization_code", code=code), form=True)["access_token"]
+        for step in ("core_config", "analytics"):
+            call_api(f"/api/onboarding/{step}", {})
+        call_api("/api/onboarding/integration", dict(client_id=URL + "/", redirect_uri=URL + "/"))
+        for _ in range(120):
+            if call_api("/api/config")["state"] == "RUNNING":
+                break
+            time.sleep(0.5)
+        if "--liste" in sys.argv:
+            print(*sorted(z["entity_id"] + " = " + z["state"] for z in call_api("/api/states")), sep="\n")
+        run_checks()
+        if "--offen" in sys.argv:
+            print("TOKEN", token, flush=True)
+            time.sleep(600)
+    finally:
+        hass.terminate()
+        hass.wait(30)
+        log.seek(0)
+        for line in log:
+            if "ERROR" in line or ("WARNING" in line and ("template" in line or "automation" in line)):
+                print("LOG", line.strip()[:300])
+print(f"{len(failures)} Fehler")
+sys.exit(bool(failures))

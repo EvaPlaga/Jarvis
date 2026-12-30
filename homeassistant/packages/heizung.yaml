@@ -1,0 +1,70 @@
+# Zeitplan für die fünf Heizkörper. Heizzeiten lassen sich hier ändern,
+# die Temperaturen direkt auf dem Bildschirm.
+# Fußbodenheizung und Weishaupt-Kessel folgen, wenn Regler und Modell bekannt sind.
+schedule:
+  heizzeiten:
+    name: Heizzeiten
+    monday: &werktag
+      - {from: "06:00:00", to: "22:00:00"}
+    tuesday: *werktag
+    wednesday: *werktag
+    thursday: *werktag
+    friday: *werktag
+    saturday: &wochenende
+      - {from: "07:30:00", to: "23:00:00"}
+    sunday: *wochenende
+
+input_boolean:
+  heizung_automatik:
+    name: Heizung nach Zeitplan
+    icon: mdi:radiator
+  abwesend:
+    name: Niemand zu Hause
+    icon: mdi:home-export-outline
+
+input_number:
+  heizung_komfort:
+    name: Temperatur tagsüber
+    min: 17
+    max: 24
+    step: 0.5
+    unit_of_measurement: °C
+  heizung_absenkung:
+    name: Temperatur nachts
+    min: 15
+    max: 20
+    step: 0.5
+    unit_of_measurement: °C
+
+automation:
+  - id: heizung_zeitplan
+    alias: Heizung nach Zeitplan stellen
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id:
+          - schedule.heizzeiten
+          - input_boolean.abwesend
+          - input_boolean.heizung_automatik
+          - input_number.heizung_komfort
+          - input_number.heizung_absenkung
+    conditions:
+      - condition: state
+        entity_id: input_boolean.heizung_automatik
+        state: "on"
+    actions:
+      - action: climate.set_temperature
+        target:
+          entity_id:
+            - climate.heizung_1
+            - climate.heizung_2
+            - climate.heizung_3
+            - climate.heizung_4
+            - climate.heizung_5
+        data:
+          temperature: >
+            {% if is_state('schedule.heizzeiten', 'on') and is_state('input_boolean.abwesend', 'off') %}
+              {{ states('input_number.heizung_komfort') | float(20) }}
+            {% else %}
+              {{ states('input_number.heizung_absenkung') | float(17) }}
+            {% endif %}

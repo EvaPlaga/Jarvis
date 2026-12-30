@@ -1,0 +1,43 @@
+# Waschmaschine und Szenen für das ganze Haus.
+automation:
+  - id: waschmaschine_fertig
+    alias: Waschmaschine ist fertig
+    triggers:
+      - trigger: state
+        entity_id: sensor.waschmaschine_status
+        to: program_ended
+    actions:
+      - action: persistent_notification.create
+        data:
+          notification_id: waschmaschine
+          title: Waschmaschine
+          message: Die Wäsche ist fertig.
+
+script:
+  gute_nacht:
+    alias: Gute Nacht
+    icon: mdi:weather-night
+    sequence:
+      - action: light.turn_off
+        target: {entity_id: all}
+      - action: cover.close_cover
+        target:
+          entity_id: [cover.alle_rollos, cover.markise]
+  haus_verlassen:
+    alias: Haus verlassen
+    icon: mdi:home-export-outline
+    sequence:
+      - action: light.turn_off
+        target: {entity_id: all}
+      - action: cover.close_cover
+        target: {entity_id: cover.markise}
+      - action: switch.turn_off
+        target: {entity_id: switch.bewaesserung}
+      - action: input_boolean.turn_on
+        target: {entity_id: input_boolean.abwesend}
+  wieder_da:
+    alias: Wieder da
+    icon: mdi:home-import-outline
+    sequence:
+      - action: input_boolean.turn_off
+        target: {entity_id: input_boolean.abwesend}

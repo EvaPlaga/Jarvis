@@ -1,0 +1,70 @@
+# Schutz der Markise. "Geschlossen" heißt eingefahren, "offen" heißt ausgefahren.
+# Beim Anschluss zuerst prüfen, dass "schließen" wirklich einfährt!
+input_number:
+  markise_windgrenze:
+    name: Markise einfahren ab Wind
+    min: 15
+    max: 60
+    step: 5
+    unit_of_measurement: km/h
+    icon: mdi:weather-windy
+
+template:
+  - binary_sensor:
+      - name: Markise gesperrt
+        unique_id: markise_gesperrt
+        icon: mdi:shield-alert
+        # Gesperrt bei Regen, zu viel Wind oder fehlenden Messwerten.
+        state: >
+          {{ not has_value('sensor.wind')
+             or not has_value('binary_sensor.regen')
+             or is_state('binary_sensor.regen', 'on')
+             or states('sensor.wind') | float(999) >= states('input_number.markise_windgrenze') | float(15) }}
+        # Erst nach 15 ruhigen Minuten wieder freigeben (Böen).
+        delay_off: "00:15:00"
+
+automation:
+  - id: markise_schutz
+    alias: Markise bei Wind oder Regen einfahren
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.markise_gesperrt
+        to: "on"
+      # Auch wenn jemand sie trotz Sperre ausfährt
+      - trigger: state
+        entity_id: cover.markise
+        to: [open, opening]
+      - trigger: homeassistant
+        event: start
+      # Falls ein Fahrbefehl verloren geht
+      - trigger: time_pattern
+        minutes: "/5"
+    conditions:
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: binary_sensor.markise_gesperrt
+            state: "off"
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: cover.markise
+            state: closed
+    actions:
+      - action: cover.close_cover
+        target: {entity_id: cover.markise}
+      - action: persistent_notification.create
+        data:
+          notification_id: markise
+          title: Markise eingefahren
+          message: Wegen Wind, Regen oder fehlender Wetterdaten.
+
+  - id: markise_abends_ein
+    alias: Markise bei Sonnenuntergang einfahren
+    triggers:
+      - trigger: sun
+        event: sunset
+    actions:
+      - action: cover.close_cover
+        target: {entity_id: cover.markise}
