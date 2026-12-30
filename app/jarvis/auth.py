@@ -92,13 +92,14 @@ class Auth:
         return [User(**dict(r)) for r in rows]
 
     def set_password(self, user_id: int, password: str, keep: str | None = None) -> None:
-        """Ändert das Passwort und meldet alle Geräte ab, außer dem mit dem Token keep."""
+        """Ändert das Passwort und meldet alle Geräte und Siri ab, außer dem Gerät mit dem Token keep."""
         with self.db.connect() as con:
             cur = con.execute("UPDATE users SET password = ? WHERE id = ?", (hash_password(password), user_id))
             if not cur.rowcount:
                 raise AuthError("Diese Person gibt es nicht.")
             con.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
                         (user_id, _token_hash(keep) if keep else ""))
+            con.execute("DELETE FROM siri_keys WHERE user_id = ?", (user_id,))
             if not keep:
                 con.execute("DELETE FROM push WHERE user_id = ?", (user_id,))
 
@@ -144,3 +145,28 @@ class Auth:
     def logout(self, token: str) -> None:
         with self.db.connect() as con:
             con.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
+
+    # Schlüssel für Siri-Kurzbefehle: einer je Person, er öffnet nur das Gespräch.
+
+    def create_siri_key(self, user_id: int) -> str:
+        key = secrets.token_urlsafe(32)
+        with self.db.connect() as con:
+            con.execute("INSERT OR REPLACE INTO siri_keys (user_id, key_hash) VALUES (?, ?)",
+                        (user_id, _token_hash(key)))
+        return key
+
+    def has_siri_key(self, user_id: int) -> bool:
+        with self.db.connect() as con:
+            return con.execute("SELECT 1 FROM siri_keys WHERE user_id = ?", (user_id,)).fetchone() is not None
+
+    def delete_siri_key(self, user_id: int) -> None:
+        with self.db.connect() as con:
+            con.execute("DELETE FROM siri_keys WHERE user_id = ?", (user_id,))
+
+    def user_for_siri_key(self, key: str) -> User | None:
+        with self.db.connect() as con:
+            row = con.execute(
+                "SELECT u.id, u.name, u.role FROM siri_keys k JOIN users u ON u.id = k.user_id WHERE k.key_hash = ?",
+                (_token_hash(key),),
+            ).fetchone()
+        return User(**dict(row)) if row else None

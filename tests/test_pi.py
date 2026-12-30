@@ -170,11 +170,13 @@ def test_backup_moves_everything_but_sessions(anna, tmp_path):
                                    "repeat": "daily", "remind": 60})
     anna.post("/api/lists/1/tasks", json={"title": "Pi anschließen"})
     assert anna.post("/api/push", json=device("A")).status_code == 204
+    assert anna.post("/api/siri/key").status_code == 201
     content = anna.get("/api/backup").content
     copy = tmp_path / "copy.db"
     copy.write_bytes(content)
     with sqlite3.connect(copy) as con:
-        assert con.execute("SELECT (SELECT count(*) FROM sessions) + (SELECT count(*) FROM push)").fetchone() == (0,)
+        assert con.execute("SELECT (SELECT count(*) FROM sessions) + (SELECT count(*) FROM push) "
+                           "+ (SELECT count(*) FROM siri_keys)").fetchone() == (0,)
 
     app = create_app(Config(data_dir=tmp_path / "pi"))
     pi = TestClient(app)
