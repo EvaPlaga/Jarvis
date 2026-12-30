@@ -97,7 +97,7 @@ class BrowserVoice:
 
     def warm_up(self) -> None: ...
 
-    def speak(self, text: str, voice: str, quick: bool = False) -> bytes:
+    def speak(self, text: str, voice: str) -> bytes:
         raise ProviderError("Es ist keine eigene Stimme eingerichtet.")
 
 
@@ -105,8 +105,7 @@ class LocalVoice:
     """Supertonic 3. Das Modell (rund 400 MB) wird beim ersten Start einmal geladen."""
 
     voices = VOICES
-    STEPS, MIN_STEPS = 8, 4  # Mehr Schritte klingen etwas feiner und dauern länger.
-    QUICK_STEPS = 5  # Für den ersten Satz, auf den jemand wartet
+    STEPS = 8  # Mit weniger rechnet sie schneller, klingt aber künstlich und betont falsch.
     FAST_ENOUGH = 0.35  # Rechenzeit je Sekunde Ton
     WARM_SECONDS, IN_USE_SECONDS = 30, 10 * 60
 
@@ -114,7 +113,7 @@ class LocalVoice:
         if default not in VOICES:
             raise SystemExit(f"jarvis.yaml: Sprecher '{default}' gibt es nicht. Möglich: {', '.join(VOICES)}")
         self.folder, self.default, self.state = folder, default, "loading"
-        self.engine, self.steps, self.lock = None, self.STEPS, threading.Lock()
+        self.engine, self.lock = None, threading.Lock()
         self.used = self.ran = float("-inf")
 
     def prepare(self) -> None:
@@ -148,7 +147,7 @@ class LocalVoice:
             return
         try:
             began = time.monotonic()
-            self.engine.synthesize("Morgen steht der Zahnarzt im Kalender.", lang="de", total_steps=self.MIN_STEPS,
+            self.engine.synthesize("Morgen steht der Zahnarzt im Kalender.", lang="de", total_steps=self.STEPS,
                                    voice_style=self.engine.get_voice_style(self.default))
             self.ran = time.monotonic()
             log.info("Stimme aufgewärmt in %.1f s.", self.ran - began)
@@ -171,7 +170,7 @@ class LocalVoice:
         for threads in dict.fromkeys([None, *(n for n in (4, 2, 1) if n < cores)]):
             engine = self._load(threads)
             style = engine.get_voice_style(self.default)
-            engine.synthesize("Hallo.", voice_style=style, lang="de", total_steps=self.MIN_STEPS)  # Aufwärmen
+            engine.synthesize("Hallo.", voice_style=style, lang="de", total_steps=self.STEPS)  # Aufwärmen
             began = time.monotonic()
             samples, _ = engine.synthesize("Die Waschmaschine ist gleich fertig.", voice_style=style, lang="de",
                                            total_steps=self.STEPS)
@@ -181,11 +180,8 @@ class LocalVoice:
                 best, self.engine = factor, engine
             if best <= self.FAST_ENOUGH:
                 break
-        self.steps = max(self.MIN_STEPS, min(self.STEPS, int(self.STEPS * self.FAST_ENOUGH / best)))
-        if self.steps < self.STEPS:
-            log.info("Die Stimme rechnet mit %d statt %d Schritten, damit sie schneller antwortet.", self.steps, self.STEPS)
 
-    def speak(self, text: str, voice: str, quick: bool = False) -> bytes:
+    def speak(self, text: str, voice: str) -> bytes:
         if self.state != "ready":
             raise ProviderError("Die Stimme ist noch nicht bereit.")
         if voice not in VOICES:
@@ -199,7 +195,7 @@ class LocalVoice:
         with self.lock:  # Eine Ausgabe nach der anderen, sonst werden auf dem Pi alle langsam.
             began = time.monotonic()
             samples, _ = self.engine.synthesize(text, voice_style=self.engine.get_voice_style(voice), lang="de",
-                                                total_steps=min(self.steps, self.QUICK_STEPS) if quick else self.steps)
+                                                total_steps=self.STEPS)
             self.used = self.ran = time.monotonic()
         log.info("Stimme: %.1f s für %.1f s Ton, davor %.1f s gewartet.", self.ran - began,
                  samples.size / self.engine.sample_rate, began - asked)
