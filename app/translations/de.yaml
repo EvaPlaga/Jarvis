@@ -2,6 +2,9 @@ configuration:
   claude_schluessel:
     name: Claude-Schlüssel
     description: Schlüssel aus der Claude Console für Gespräche. Ohne ihn funktioniert alles andere.
+  google_schluessel:
+    name: Google-Schlüssel
+    description: Für die natürlichere Stimme von Google. Vorgelesene Texte gehen dann an Google. Ohne ihn rechnet der Pi die Stimme selbst.
   sicherer_zugang:
     name: Sicherer Zugang über Tailscale
     description: Verschlüsselte Adresse für iPhones, auch von unterwegs. Der Anmeldelink erscheint im Protokoll.

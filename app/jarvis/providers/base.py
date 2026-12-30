@@ -60,6 +60,8 @@ class VoiceProvider(Protocol):
     state: str  # "loading", "ready" oder "browser" (dann liest der Browser vor)
     voices: tuple[str, ...]
     default: str
+    sent_to: str  # An wen vorgelesene Texte gehen, leer bei einer Stimme auf dem eigenen Gerät
+    problem: str  # Hinweis für die Oberfläche, wenn die Stimme gerade nicht wie gewünscht läuft
 
     def prepare(self) -> None:
         """Läuft beim Start im Hintergrund und setzt state."""

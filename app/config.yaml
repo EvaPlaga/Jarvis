@@ -1,5 +1,5 @@
 name: Jarvis
-version: 0.4.3
+version: 0.5.0
 slug: jarvis
 description: Termine, Listen, Gespräche und Haussteuerung für die ganze Familie
 url: https://github.com/EvaPlaga/Jarvis
@@ -22,4 +22,5 @@ options:
   sicherer_zugang: false
 schema:
   claude_schluessel: password?
+  google_schluessel: password?
   sicherer_zugang: bool

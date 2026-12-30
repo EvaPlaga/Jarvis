@@ -16,7 +16,7 @@ Ohne Programmieren änderst du in `jarvis.yaml` den Namen des Haushalts und des 
 | `app/jarvis/app.py` | Webserver, Rechte der Rollen |
 | `app/jarvis/auth.py` | Personen und Anmeldung |
 | `app/jarvis/assistant.py` | Gespräche mit Claude und die Werkzeuge dafür |
-| `app/jarvis/providers/` | austauschbare Bausteine für Termine, Aufgaben und Haus |
+| `app/jarvis/providers/` | austauschbare Bausteine für Termine, Aufgaben, Haus und Stimme |
 | `app/web/` | Oberfläche ohne Build-Schritt; Farben stehen oben in `style.css` |
 | `app/config.yaml`, `app/Dockerfile`, `app/run.sh` | Jarvis als App in Home Assistant |
 | `homeassistant/` | Konfiguration von Home Assistant |

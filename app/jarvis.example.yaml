@@ -17,10 +17,13 @@ assistent:
     Antworte kurz und freundlich auf Deutsch und duze alle.
 
 stimme:
-  # "lokal" liest mit einer eigenen Stimme vor (lädt einmal rund 400 MB), "browser" mit der des Browsers.
-  anbieter: lokal
-  # M1 bis M5 klingen männlich, F1 bis F5 weiblich. Jedes Gerät kann unter "Mehr" eine andere wählen.
-  sprecher: M2
+  # "google" klingt am natürlichsten, die Texte gehen dafür an Google (docs/stimme.md). "lokal" rechnet auf
+  # dem eigenen Gerät (lädt einmal rund 400 MB), "browser" nutzt die Stimme des Browsers.
+  # "auto" nimmt Google, sobald GOOGLE_TTS_KEY in .env steht, sonst "lokal".
+  anbieter: auto
+  # Bei Google zum Beispiel Charon oder Kore, lokal M1 bis M5 und F1 bis F5. Jedes Gerät kann unter
+  # "Mehr" eine andere wählen.
+  # sprecher: Charon
 
 haus:
   # "demo" zeigt ausgedachte Geräte, "homeassistant" steuert echte.

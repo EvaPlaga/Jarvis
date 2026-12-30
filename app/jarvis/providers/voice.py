@@ -91,7 +91,7 @@ class _Groups:
 class BrowserVoice:
     """Ohne eigene Stimme liest der Browser vor."""
 
-    state, voices, default = "browser", (), ""
+    state, voices, default, sent_to, problem = "browser", (), "", "", ""
 
     def prepare(self) -> None: ...
 
@@ -104,14 +104,12 @@ class BrowserVoice:
 class LocalVoice:
     """Supertonic 3. Das Modell (rund 400 MB) wird beim ersten Start einmal geladen."""
 
-    voices = VOICES
+    voices, sent_to, problem = VOICES, "", ""
     STEPS = 8  # Mit weniger rechnet sie schneller, klingt aber künstlich und betont falsch.
     FAST_ENOUGH = 0.35  # Rechenzeit je Sekunde Ton
     WARM_SECONDS, IN_USE_SECONDS = 30, 10 * 60
 
     def __init__(self, folder: Path, default: str):
-        if default not in VOICES:
-            raise SystemExit(f"jarvis.yaml: Sprecher '{default}' gibt es nicht. Möglich: {', '.join(VOICES)}")
         self.folder, self.default, self.state = folder, default, "loading"
         self.engine, self.lock = None, threading.Lock()
         self.used = self.ran = float("-inf")

@@ -42,7 +42,7 @@ Kopiere `.env.example` nach `.env` und trage bei `ANTHROPIC_API_KEY` einen Schl�
 
 Deine Nachricht und die Einträge, die Jarvis zum Antworten liest, gehen dabei an Anthropic. Ohne Schlüssel bleibt alles auf deinem Gerät, nur die Gespräche fehlen. Der Knopf „Sprechen“ nutzt die Spracherkennung des Browsers. Sie schickt Ton je nach Browser an dessen Hersteller und braucht https oder `localhost`.
 
-**Stimme:** Jarvis liest Antworten auf gesprochene Fragen vor. Die Stimme berechnet er selbst mit [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), die Texte bleiben dafür auf deinem Gerät. Beim ersten Start lädt er einmal rund 400 MB, so lange liest der Browser vor. Unter „Mehr“ wählt jedes Gerät eine von zehn Stimmen.
+**Stimme:** Jarvis liest Antworten auf gesprochene Fragen vor. Die Stimme berechnet er selbst mit [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), die Texte bleiben dafür auf deinem Gerät. Beim ersten Start lädt er einmal rund 400 MB, so lange liest der Browser vor. Unter „Mehr“ wählt jedes Gerät eine von zehn Stimmen. Natürlicher und ohne Rechenzeit auf deinem Gerät klingt eine Stimme von Google. Dann gehen die vorgelesenen Texte an Google, die Einrichtung steht in [docs/stimme.md](docs/stimme.md).
 
 **Ohne die App zu öffnen:** Auf dem iPhone startest du Jarvis mit „Hey Siri, Jarvis“ oder der Aktionstaste. Die Einrichtung steht in [docs/siri.md](docs/siri.md).
 
@@ -59,7 +59,7 @@ Alles Persönliche liegt in `data/`, `jarvis.yaml` und `.env`. Diese Dateien wer
 | Termine mit Wiederholung, privat oder gemeinsam | fertig |
 | Listen, Projekte, Aufgaben | fertig |
 | Erinnerungen an Termine und Aufgaben | fertig |
-| Gespräche | fertig, vorgelesen mit eigener Stimme |
+| Gespräche | fertig, vorgelesen mit eigener Stimme oder einer von Google (mit echtem Schlüssel noch nicht getestet) |
 | Siri und Aktionstaste auf dem iPhone | gebaut, auf echtem iPhone noch nicht getestet |
 | Haus | ausgedachte Geräte; Home Assistant angebunden, noch nicht mit echtem Haus getestet |
 | Mitteilungen bei geschlossener App | fertig, auf dem iPhone getestet |

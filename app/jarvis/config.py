@@ -21,8 +21,8 @@ class Config:
     assistant_name: str = "Jarvis"
     assistant_model: str = "claude-opus-5-6"
     assistant_rules: str = "Antworte kurz und freundlich auf Deutsch und duze alle."
-    voice: str = "lokal"
-    voice_name: str = "M2"
+    voice: str = "auto"  # mit Google-Schlüssel "google", sonst "lokal"
+    voice_name: str = ""
     home: str = "demo"
     home_url: str = ""
     home_devices: list[dict] = field(default_factory=list)
