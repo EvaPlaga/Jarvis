@@ -618,13 +618,14 @@ function speakInBrowser(text) {
 }
 
 function voiceCard() {
-  const { state, voices } = data.voice;
-  if (state === "browser") return null;
-  const label = (v) => `${v[0] === "M" ? "Männlich" : "Weiblich"} ${v[1]}`;
+  const { state, voices, sent_to: sentTo, problem } = data.voice;
+  if (state === "browser" && !problem) return null;
+  const label = (v) => (/^[MF]\d$/.test(v) ? `${v[0] === "M" ? "Männlich" : "Weiblich"} ${v[1]}` : v);
   return h("section", { className: "card" }, h("h2", {}, "Stimme"),
+    problem && h("p", {}, `${problem} So lange liest eine andere Stimme vor.`),
     state === "loading"
       ? h("p", { className: "soft" }, "Die Stimme wird gerade geladen. Beim ersten Mal kann das einige Minuten dauern.")
-      : [h("p", { className: "soft" }, "Gilt für dieses Gerät. Jarvis berechnet die Stimme selbst, die Texte bleiben zu Hause."),
+      : [h("p", { className: "soft" }, `Gilt für dieses Gerät. ${sentTo ? `Vorgelesene Texte gehen dafür an ${sentTo}.` : "Jarvis berechnet die Stimme selbst, die Texte bleiben zu Hause."}`),
         h("div", { className: "inline" },
           h("select", { "aria-label": "Stimme", onchange: (e) => localStorage.setItem(VOICE, e.target.value) },
             voices.map((v) => h("option", { value: v, selected: v === chosenVoice() }, label(v)))),

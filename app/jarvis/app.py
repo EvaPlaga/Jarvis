@@ -272,7 +272,8 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
             "home_error": home_error,
             "home_demo": cfg.home == "demo",
             "assistant": {"name": cfg.assistant_name, "ready": assistant.ready},
-            "voice": {"state": voice.state, "voices": voice.voices, "default": voice.default},
+            "voice": {"state": voice.state, "voices": voice.voices, "default": voice.default,
+                      "sent_to": voice.sent_to, "problem": voice.problem},
         }
 
     @app.get("/api/users")

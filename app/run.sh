@@ -8,7 +8,8 @@ option() {
   python3 -c 'import json,sys; v=json.load(open("/data/options.json")).get(sys.argv[1]); print("" if v in (None, False) else v)' "$1"
 }
 ANTHROPIC_API_KEY=$(option claude_schluessel)
-export ANTHROPIC_API_KEY
+GOOGLE_TTS_KEY=$(option google_schluessel)
+export ANTHROPIC_API_KEY GOOGLE_TTS_KEY
 
 secure_access() {
   tailscaled --tun=userspace-networking --statedir=/data/tailscale --socket=/tmp/tailscaled.sock \

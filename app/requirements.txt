@@ -2,6 +2,7 @@ anthropic==2.25.0
 cryptography==51.0.1
 fastapi==0.170.4
 httpx==0.29.0
+num2words==0.5.14
 python-dateutil==4.0.0
 pywebpush==2.5.0
 PyYAML==6.0.5
