@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from jarvis.app import create_app
 from jarvis.config import Config
+from jarvis.providers.base import ProviderError
 from jarvis.providers.home import HomeAssistant
 from jarvis.providers.local import occurrences
 
@@ -195,7 +196,9 @@ def test_home_assistant_calls(monkeypatch):
             self.wfile.write(json.dumps(data).encode())
 
         def do_GET(self):
-            self.reply([{"entity_id": "climate.bad", "state": "heat", "attributes": {"temperature": 21}},
+            self.reply([{"entity_id": "climate.bad", "state": "heat", "attributes": {"temperature": 21, "current_temperature": 19.5}},
+                        {"entity_id": "sensor.wasch", "state": "in_use", "attributes": {}},
+                        {"entity_id": "script.garten", "state": "off", "attributes": {}},
                         {"entity_id": "lock.tuer", "state": "locked", "attributes": {}}])
 
         def do_POST(self):
@@ -211,9 +214,24 @@ def test_home_assistant_calls(monkeypatch):
     monkeypatch.setenv("HOME_ASSISTANT_TOKEN", "abc")
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
     home = HomeAssistant(Config(home_url=f"http://127.0.0.1:{server.server_port}",
-                                home_devices=[{"id": "climate.bad", "name": "Bad"}]))
-    assert [(d["name"], d["value"]) for d in home.devices()] == [("Bad", 21)]
+                                home_devices=[{"id": "climate.bad", "name": "Bad"},
+                                              {"id": "sensor.wasch", "name": "Wäsche"},
+                                              {"id": "script.garten", "name": "Garten", "minuten": [5, 10]},
+                                              {"id": "script.nacht", "name": "Nacht"}]))
+    bad, wasch, garten, nacht = home.devices()
+    assert (bad["name"], bad["value"], bad["current"]) == ("Bad", 21, 19.5)
+    assert (wasch["state"], wasch["actions"]) == ("in_use", [])
+    assert garten["minutes"] == [5, 10] and nacht["state"] == "unavailable"
     home.command("climate.bad", "set_temperature", 22)
+    home.command("script.garten", "start", 10)
+    home.command("script.nacht", "start", None)
+    for bad_call in [("script.garten", "start", None), ("script.garten", "start", 31),
+                     ("script.garten", "start", 2.5), ("script.nacht", "start", 5), ("sensor.wasch", "on", None)]:
+        with pytest.raises(ProviderError):
+            home.command(*bad_call)
     server.shutdown()
     assert calls == [("/api/services/climate/set_temperature",
-                      {"entity_id": "climate.bad", "temperature": 22}, "Bearer abc")]
+                      {"entity_id": "climate.bad", "temperature": 22}, "Bearer abc"),
+                     ("/api/services/script/turn_on",
+                      {"entity_id": "script.garten", "variables": {"minuten": 10}}, "Bearer abc"),
+                     ("/api/services/script/turn_on", {"entity_id": "script.nacht"}, "Bearer abc")]

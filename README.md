@@ -44,7 +44,7 @@ Alles Persönliche liegt in `data/`, `jarvis.yaml` und `.env`. Diese Dateien wer
 | Listen, Projekte, Aufgaben | fertig |
 | Erinnerungen | nur solange die App geöffnet ist |
 | Gespräche | gebaut, mit echtem Schlüssel noch nicht getestet |
-| Haus | ausgedachte Geräte; Home Assistant gebaut, noch nicht mit echtem Haus getestet |
+| Haus | ausgedachte Geräte; Home Assistant angebunden, noch nicht mit echtem Haus getestet |
 | Mitteilungen aufs Handy bei geschlossener App | offen, braucht https |
 | Zugriff von unterwegs | offen |
 | Abgleich mit anderen Kalendern | offen |

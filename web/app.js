@@ -2,7 +2,13 @@ const root = document.getElementById("app");
 const REFRESH_MS = 30_000;
 const REMIND_MINUTES = 15;
 const REPEAT = { none: "Einmalig", daily: "Täglich", weekly: "Wöchentlich", monthly: "Monatlich", yearly: "Jährlich" };
-const STATE = { on: "An", off: "Aus", open: "Offen", closed: "Zu", opening: "Öffnet", closing: "Schließt", heat: "Heizt", unavailable: "Nicht erreichbar" };
+const STATE = { on: "An", off: "Aus", open: "Offen", closed: "Zu", opening: "Öffnet", closing: "Schließt", heat: "Heizt", auto: "Automatik", unavailable: "Nicht erreichbar", unknown: "Unbekannt" };
+// Zustände, wie Home Assistant sie für Miele-Geräte meldet.
+const APPLIANCE = {
+  off: "Aus", on: "An", idle: "Bereit", programmed: "Programm gewählt", waiting_to_start: "Startet später",
+  in_use: "Läuft", pause: "Pause", rinse_hold: "Spülstopp", program_ended: "Fertig",
+  program_interrupted: "Abgebrochen", failure: "Störung",
+};
 const ACTION = { on: "An", off: "Aus", open: "Auf", stop: "Stopp", close: "Zu" };
 
 let data = null;
@@ -199,24 +205,49 @@ function listCard(list) {
     }, list.kind === "project" ? "Projekt löschen" : "Liste löschen"));
 }
 
+const degrees = (value) => `${value.toLocaleString("de-DE")}°`;
+
+function deviceState(d) {
+  if (d.kind === "sensor") return APPLIANCE[d.state] ?? STATE[d.state] ?? d.state;
+  if (d.kind === "script") return { on: "Läuft", off: "" }[d.state] ?? STATE[d.state] ?? d.state;
+  const measured = d.current === null ? "" : `, gemessen ${degrees(d.current)}`;
+  return (STATE[d.state] ?? d.state) + measured;
+}
+
+function deviceControls(d, send) {
+  if (d.kind === "climate") {
+    return [
+      h("button", { "aria-label": `${d.name} kälter`, disabled: d.value === null, onclick: () => send("set_temperature", d.value - 0.5) }, "−"),
+      h("span", { className: "temp" }, d.value === null ? "–" : degrees(d.value)),
+      h("button", { "aria-label": `${d.name} wärmer`, disabled: d.value === null, onclick: () => send("set_temperature", d.value + 0.5) }, "+")];
+  }
+  if (d.kind === "script") {
+    const button = (label, value) => h("button", {
+      "aria-label": `${d.name}: ${label}`, onclick: () => send("start", value, `${d.name}: Befehl gesendet.`),
+    }, label);
+    return d.minutes.length ? d.minutes.map((m) => button(`${m} Min.`, m)) : [button("Starten", null)];
+  }
+  return d.actions.map((a) => h("button", {
+    className: a === d.state || (a === "close" && d.state === "closed") ? "on" : "",
+    "aria-label": `${d.name} ${ACTION[a]}`, onclick: () => send(a),
+  }, ACTION[a]));
+}
+
 function homeCard() {
-  const send = (device, action, value = null) =>
-    act(api("POST", `devices/${encodeURIComponent(device.id)}`, { action, value }));
+  // Melder mit Hinweis erscheinen nur, solange sie anschlagen.
+  const hints = data.devices.filter((d) => d.kind === "binary_sensor" && d.hint && d.state === "on");
+  const rows = data.devices.filter((d) => !(d.kind === "binary_sensor" && d.hint));
   return h("section", { className: "card" }, h("h2", {}, "Haus"),
     data.home_demo && h("p", { className: "small soft" }, "Ausgedachte Geräte zum Ausprobieren, es wird nichts geschaltet."),
     data.home_error && h("p", { className: "late" }, data.home_error),
-    h("ul", { className: "rows" }, data.devices.map((d) => h("li", {},
-      h("div", { className: "device grow" },
-        h("div", {}, h("div", {}, d.name), h("div", { className: "small soft" }, STATE[d.state] ?? d.state)),
-        d.kind === "climate"
-          ? h("div", { className: "inline" },
-            h("button", { "aria-label": `${d.name} kälter`, disabled: d.value === null, onclick: () => send(d, "set_temperature", d.value - 0.5) }, "−"),
-            h("span", { className: "temp" }, d.value === null ? "–" : `${d.value.toLocaleString("de-DE")}°`),
-            h("button", { "aria-label": `${d.name} wärmer`, disabled: d.value === null, onclick: () => send(d, "set_temperature", d.value + 0.5) }, "+"))
-          : h("div", { className: "inline" }, d.actions.map((a) => h("button", {
-            className: a === d.state || (a === "close" && d.state === "closed") ? "on" : "",
-            "aria-label": `${d.name} ${ACTION[a]}`, onclick: () => send(d, a),
-          }, ACTION[a]))))))));
+    hints.map((d) => h("p", { className: "hint" }, d.hint)),
+    h("ul", { className: "rows" }, rows.map((d) => {
+      const send = (action, value = null, message = undefined) =>
+        act(api("POST", `devices/${encodeURIComponent(d.id)}`, { action, value }), message);
+      return h("li", {}, h("div", { className: "device grow" },
+        h("div", {}, h("div", {}, d.name), h("div", { className: "small soft" }, deviceState(d))),
+        h("div", { className: "inline" }, deviceControls(d, send))));
+    })));
 }
 
 // --- Ansichten --------------------------------------------------------------
@@ -393,8 +424,10 @@ function render() {
       h("div", { className: "head" }, h("div", { className: "clock" }, clock(data.now)), h("h1", {}, longDay(data.now)),
         h("button", { className: "quiet", onclick: (e) => confirmFirst(e.target, "Wirklich abmelden?", logout) }, "Abmelden")),
       h("div", { className: "columns" }, thread(),
-        h("section", { className: "card" }, h("h2", {}, "Nächste Tage"), agenda(7, false)),
-        data.lists.map(listCard), homeCard())));
+        h("div", { className: "stack" },
+          h("section", { className: "card" }, h("h2", {}, "Nächste Tage"), agenda(7, false)),
+          data.lists.map(listCard)),
+        homeCard())));
     return;
   }
   root.className = "";

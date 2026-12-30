@@ -39,7 +39,8 @@ class TaskProvider(Protocol):
 
 class HomeProvider(Protocol):
     def devices(self) -> list[dict]:
-        """Je Gerät: id, name, kind (light, switch, cover, climate), state, value, actions."""
+        """Je Gerät: id, name, kind, state, actions und, falls vorhanden, value (Zieltemperatur),
+        current (gemessene Temperatur), minutes (wählbare Dauer), hint (Hinweis, wenn aktiv)."""
         ...
 
     def command(self, device_id: str, action: str, value: float | None) -> None: ...
