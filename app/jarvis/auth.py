@@ -58,9 +58,12 @@ class Auth:
         with self.db.connect() as con:
             return con.execute("SELECT 1 FROM users").fetchone() is None
 
-    def create_first_admin(self, code: str, name: str, password: str) -> User:
+    def check_setup_code(self, code: str) -> None:
         if not hmac.compare_digest(code.strip().encode(), self.setup_code.encode()):
             raise AuthError("Der Einrichtungscode stimmt nicht.")
+
+    def create_first_admin(self, code: str, name: str, password: str) -> User:
+        self.check_setup_code(code)
         # Prüfung und Anlage in einer Anweisung, damit nur eine Person gewinnt.
         with self.db.connect() as con:
             cur = con.execute(
@@ -87,6 +90,17 @@ class Auth:
         with self.db.connect() as con:
             rows = con.execute("SELECT id, name, role FROM users ORDER BY name").fetchall()
         return [User(**dict(r)) for r in rows]
+
+    def set_password(self, user_id: int, password: str, keep: str | None = None) -> None:
+        """Ändert das Passwort und meldet alle Geräte ab, außer dem mit dem Token keep."""
+        with self.db.connect() as con:
+            cur = con.execute("UPDATE users SET password = ? WHERE id = ?", (hash_password(password), user_id))
+            if not cur.rowcount:
+                raise AuthError("Diese Person gibt es nicht.")
+            con.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+                        (user_id, _token_hash(keep) if keep else ""))
+            if not keep:
+                con.execute("DELETE FROM push WHERE user_id = ?", (user_id,))
 
     def login(self, name: str, password: str) -> str:
         key = name.casefold()

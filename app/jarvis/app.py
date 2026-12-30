@@ -1,22 +1,26 @@
 """Webserver: Schnittstelle unter /api, Oberfläche aus web/."""
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import Cookie, Depends, FastAPI, HTTPException, Response
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, NaiveDatetime, StringConstraints, model_validator
+from pydantic import BaseModel, Field, NaiveDatetime, StringConstraints, model_validator
 
-from . import config, providers
-from .assistant import Assistant, AssistantError
+from . import backup, config, providers
+from .assistant import MAX_REMIND, Assistant, AssistantError
 from .auth import SESSION_SECONDS, Auth, AuthError, User
 from .db import Database
 from .providers.base import NotFound, ProviderError
+from .push import Push, Reminders, allowed
 
 DAYS_AHEAD = 31
+SHOW_REMINDERS = timedelta(minutes=15)
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Password = Annotated[str, StringConstraints(min_length=8, max_length=200)]
 
@@ -46,6 +50,7 @@ class NewEvent(BaseModel):
     location: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
     repeat: Literal["none", "daily", "weekly", "monthly", "yearly"] = "none"
     shared: bool = True
+    remind: Annotated[int, Field(ge=0, le=MAX_REMIND)] | None = None
 
     @model_validator(mode="after")
     def order(self):
@@ -74,6 +79,29 @@ class Command(BaseModel):
     value: float | None = None
 
 
+class PasswordChange(BaseModel):
+    old: Annotated[str, StringConstraints(max_length=200)]
+    new: Password
+
+
+class PasswordReset(BaseModel):
+    new: Password
+
+
+class PushKeys(BaseModel):
+    p256dh: Annotated[str, StringConstraints(max_length=200)]
+    auth: Annotated[str, StringConstraints(max_length=100)]
+
+
+class PushDevice(BaseModel):
+    endpoint: Annotated[str, StringConstraints(max_length=2000)]
+    keys: PushKeys
+
+
+class PushEndpoint(BaseModel):
+    endpoint: Annotated[str, StringConstraints(max_length=2000)]
+
+
 class Chat(BaseModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
@@ -85,14 +113,23 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
     calendar, tasks, home = providers.build(cfg, db)
     assistant = Assistant(cfg, calendar, tasks, home, client=assistant_client)
 
+    push = Push(db, cfg.data_dir)
+
+    def local_now() -> datetime:
+        return datetime.now(cfg.timezone).replace(tzinfo=None)
+
+    reminders = Reminders([calendar, tasks], push, db, local_now)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         if auth.needs_setup():
             logging.getLogger("uvicorn.error").info("Einrichtungscode für die erste Anmeldung: %s", auth.setup_code)
+        threading.Thread(target=reminders.run, daemon=True).start()
         yield
+        reminders.stop.set()
 
     app = FastAPI(title="Jarvis", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.auth = auth
+    app.state.auth, app.state.push, app.state.reminders = auth, push, reminders
 
     @app.middleware("http")
     async def headers(request, call_next):
@@ -130,23 +167,69 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
 
     Anyone, Person, Admin = (Annotated[User, Depends(d)] for d in (current, person, admin))
 
-    def set_cookie(response: Response, token: str) -> None:
+    def set_cookie(request: Request, response: Response, token: str) -> None:
         response.set_cookie("jarvis", token, max_age=SESSION_SECONDS, httponly=True,
-                            samesite="strict", secure=cfg.https_only)
+                            samesite="strict", secure=request.url.scheme == "https")
 
     @app.get("/api/status")
     def status():
         return {"household": cfg.household, "assistant": cfg.assistant_name, "setup": auth.needs_setup()}
 
     @app.post("/api/setup")
-    def setup(body: Setup, response: Response):
+    def setup(body: Setup, request: Request, response: Response):
         user = auth.create_first_admin(body.code, body.name, body.password)
         tasks.add_list(user, name="Einkaufen", kind="list", shared=True)
-        set_cookie(response, auth.start_session(user.id))
+        set_cookie(request, response, auth.start_session(user.id))
 
     @app.post("/api/login")
-    def login(body: Login, response: Response):
-        set_cookie(response, auth.login(body.name, body.password))
+    def login(body: Login, request: Request, response: Response):
+        set_cookie(request, response, auth.login(body.name, body.password))
+
+    @app.post("/api/restore", status_code=204)
+    async def restore(request: Request, code: Annotated[str, Header(alias="X-Einrichtungscode")]):
+        auth.check_setup_code(code)
+        content = bytearray()
+        async for chunk in request.stream():
+            content += chunk
+            if len(content) > backup.MAX_BYTES:
+                raise HTTPException(413, "Die Datei ist zu groß.")
+        await run_in_threadpool(backup.restore, db, bytes(content))
+
+    @app.get("/api/backup")
+    def download_backup(user: Admin):
+        return Response(backup.create(db), media_type="application/octet-stream", headers={
+            "Content-Disposition": f'attachment; filename="jarvis-sicherung-{local_now():%Y-%m-%d}.db"'})
+
+    @app.put("/api/password", status_code=204)
+    def change_password(body: PasswordChange, user: Anyone, jarvis: Annotated[str, Cookie()]):
+        auth.logout(auth.login(user.name, body.old))
+        auth.set_password(user.id, body.new, keep=jarvis)
+
+    @app.put("/api/users/{user_id}/password", status_code=204)
+    def reset_password(user_id: int, body: PasswordReset, user: Admin):
+        if user_id == user.id:
+            raise HTTPException(400, "Dein eigenes Passwort änderst du unter „Passwort ändern“.")
+        auth.set_password(user_id, body.new)
+
+    @app.get("/api/push")
+    def push_key(user: Person):
+        return {"key": push.public_key}
+
+    @app.post("/api/push", status_code=204)
+    def push_subscribe(body: PushDevice, request: Request, user: Person):
+        if not allowed(body.endpoint):
+            raise HTTPException(400, "Dieser Mitteilungsdienst wird nicht unterstützt.")
+        # Die Dienste verlangen eine Kontaktangabe. Die eigene Adresse verrät am wenigsten.
+        origin = f"https://{request.url.netloc}" if request.url.scheme == "https" else "mailto:jarvis@example.com"
+        push.subscribe(user, body.endpoint, body.keys.p256dh, body.keys.auth, origin)
+
+    @app.post("/api/push/remove", status_code=204)
+    def push_unsubscribe(body: PushEndpoint, user: Person):
+        push.unsubscribe(user, body.endpoint)
+
+    @app.post("/api/push/test")
+    def push_test(user: Person):
+        return {"sent": push.notify(cfg.assistant_name, "Mitteilungen funktionieren.", "test", user.id)}
 
     @app.post("/api/logout")
     def logout(response: Response, user: Anyone, jarvis: Annotated[str, Cookie()]):
@@ -155,7 +238,7 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
 
     @app.get("/api/overview")
     def overview(user: Anyone):
-        now = datetime.now(cfg.timezone).replace(tzinfo=None)
+        now = local_now()
         today = now.replace(hour=0, minute=0, second=0, microsecond=0)
         try:
             devices, home_error = home.devices(), None
@@ -167,6 +250,9 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
             "now": now.isoformat(timespec="minutes"),
             "events": calendar.events(user, today, today + timedelta(days=DAYS_AHEAD)),
             "lists": tasks.lists(user),
+            "reminders": [
+                {"key": r["key"], "title": r["title"], "body": r["body"]}
+                for r in reminders.between(now - SHOW_REMINDERS, now) if r["shared"] or r["owner_id"] == user.id],
             "devices": devices,
             "home_error": home_error,
             "home_demo": cfg.home == "demo",
@@ -221,5 +307,5 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
     def reset_chat(user: Person):
         assistant.reset(user)
 
-    app.mount("/", StaticFiles(directory=config.ROOT / "web", html=True))
+    app.mount("/", StaticFiles(directory=config.APP / "web", html=True))
     return app

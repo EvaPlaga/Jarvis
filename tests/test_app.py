@@ -217,14 +217,17 @@ def test_home_assistant_calls(monkeypatch):
                                 home_devices=[{"id": "climate.bad", "name": "Bad"},
                                               {"id": "sensor.wasch", "name": "Wäsche"},
                                               {"id": "script.garten", "name": "Garten", "minuten": [5, 10]},
+                                              {"id": "vacuum.sauger", "name": "Sauger"},
                                               {"id": "script.nacht", "name": "Nacht"}]))
-    bad, wasch, garten, nacht = home.devices()
+    bad, wasch, garten, sauger, nacht = home.devices()
     assert (bad["name"], bad["value"], bad["current"]) == ("Bad", 21, 19.5)
     assert (wasch["state"], wasch["actions"]) == ("in_use", [])
     assert garten["minutes"] == [5, 10] and nacht["state"] == "unavailable"
     home.command("climate.bad", "set_temperature", 22)
     home.command("script.garten", "start", 10)
     home.command("script.nacht", "start", None)
+    for action in sauger["actions"]:
+        home.command("vacuum.sauger", action, None)
     for bad_call in [("script.garten", "start", None), ("script.garten", "start", 31),
                      ("script.garten", "start", 2.5), ("script.nacht", "start", 5), ("sensor.wasch", "on", None)]:
         with pytest.raises(ProviderError):
@@ -234,4 +237,6 @@ def test_home_assistant_calls(monkeypatch):
                       {"entity_id": "climate.bad", "temperature": 22}, "Bearer abc"),
                      ("/api/services/script/turn_on",
                       {"entity_id": "script.garten", "variables": {"minuten": 10}}, "Bearer abc"),
-                     ("/api/services/script/turn_on", {"entity_id": "script.nacht"}, "Bearer abc")]
+                     ("/api/services/script/turn_on", {"entity_id": "script.nacht"}, "Bearer abc"),
+                     *((f"/api/services/vacuum/{service}", {"entity_id": "vacuum.sauger"}, "Bearer abc")
+                       for service in ("start", "pause", "return_to_base"))]

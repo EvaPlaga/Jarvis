@@ -10,17 +10,19 @@ Du brauchst [Python](https://www.python.org/downloads/) ab Version 3.11.
 
 **Windows:** Repo herunterladen und `start.bat` doppelklicken.
 
-**Raspberry Pi, Linux, Mac:**
+**Raspberry Pi:** Hier läuft Jarvis als App in Home Assistant. Folge [Teil 1](docs/pi-1-home-assistant.md) und [Teil 2](docs/pi.md).
+
+**Linux und Mac:**
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python -m jarvis
+.venv/bin/pip install -r app/requirements.txt
+.venv/bin/python app
 ```
 
 Öffne dann http://localhost:8080. Beim ersten Mal fragt Jarvis nach einem Einrichtungscode, der im Startfenster steht. Wer ihn eingibt, verwaltet Jarvis und legt unter „Mehr“ die anderen Personen an.
 
-**Handys und Touchscreen im WLAN:** Starte mit `start.bat --netzwerk` oder `python -m jarvis --netzwerk` und öffne auf dem Gerät `http://<IP-Adresse des Rechners>:8080`. Die Verbindung ist dann unverschlüsselt. Nutze das nur im eigenen WLAN und gib den Port nicht ins Internet frei.
+**Handys und Touchscreen im WLAN:** Starte mit `start.bat --netzwerk` oder `python app --netzwerk` und öffne auf dem Gerät `http://<IP-Adresse des Rechners>:8080`. Die Verbindung ist dann unverschlüsselt. Nutze das nur im eigenen WLAN und gib den Port nicht ins Internet frei.
 
 **Touchscreen:** Lege unter „Mehr“ einen Zugang der Art „Touchscreen“ an und melde das Gerät damit an. Es zeigt nur Gemeinsames, kann Aufgaben abhaken und Geräte bedienen.
 
@@ -32,9 +34,9 @@ Deine Nachricht und die Einträge, die Jarvis zum Antworten liest, gehen dabei a
 
 ## Anpassen
 
-Kopiere `jarvis.example.yaml` nach `jarvis.yaml`. Dort stellst du Namen, Regeln für Gespräche und Geräte ein. Wie du Jarvis für deinen eigenen Haushalt übernimmst oder andere Dienste anschließt, steht in [docs/anpassen.md](docs/anpassen.md).
+Kopiere `app/jarvis.example.yaml` als `jarvis.yaml` in den Hauptordner. Dort stellst du Namen, Regeln für Gespräche und Geräte ein. Wie du Jarvis für deinen eigenen Haushalt übernimmst oder andere Dienste anschließt, steht in [docs/anpassen.md](docs/anpassen.md).
 
-Alles Persönliche liegt in `data/`, `jarvis.yaml` und `.env`. Diese Dateien werden nicht ins Repo geladen. Sichere sie selbst.
+Alles Persönliche liegt in `data/`, `jarvis.yaml` und `.env`. Diese Dateien werden nicht ins Repo geladen. Eine Sicherung der Termine, Listen und Personen lädst du unter „Mehr“ herunter.
 
 ## Stand
 
@@ -42,9 +44,9 @@ Alles Persönliche liegt in `data/`, `jarvis.yaml` und `.env`. Diese Dateien wer
 |---|---|
 | Termine mit Wiederholung, privat oder gemeinsam | fertig |
 | Listen, Projekte, Aufgaben | fertig |
-| Erinnerungen | nur solange die App geöffnet ist |
+| Erinnerungen an Termine und Aufgaben | fertig |
 | Gespräche | gebaut, mit echtem Schlüssel noch nicht getestet |
 | Haus | ausgedachte Geräte; Home Assistant angebunden, noch nicht mit echtem Haus getestet |
-| Mitteilungen aufs Handy bei geschlossener App | offen, braucht https |
-| Zugriff von unterwegs | offen |
+| Mitteilungen bei geschlossener App | gebaut, auf echten iPhones noch nicht getestet |
+| Betrieb auf dem Pi und sicherer Zugang über Tailscale | gebaut, auf echtem Pi noch nicht getestet |
 | Abgleich mit anderen Kalendern | offen |

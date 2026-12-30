@@ -1,0 +1,23 @@
+name: Jarvis
+version: 0.2.0
+slug: jarvis
+description: Termine, Listen, Gespräche und Haussteuerung für die ganze Familie
+url: https://github.com/EvaPlaga/Jarvis
+arch: [aarch64, amd64]
+homeassistant_api: true
+map:
+  - type: app_config
+    read_only: false
+# Für die Sicherung wird Jarvis kurz angehalten, damit die Datenbank vollständig ist.
+backup: cold
+ports:
+  8080/tcp: 8080
+ports_description:
+  8080/tcp: Jarvis im eigenen WLAN (unverschlüsselt)
+webui: http://[HOST]:[PORT:8080]
+watchdog: http://[HOST]:[PORT:8080]/api/status
+options:
+  sicherer_zugang: false
+schema:
+  claude_schluessel: password?
+  sicherer_zugang: bool

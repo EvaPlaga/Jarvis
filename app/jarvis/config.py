@@ -7,7 +7,9 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
-ROOT = Path(__file__).resolve().parent.parent
+APP = Path(__file__).resolve().parent.parent
+# Persönliche Dateien liegen auf dem PC neben dem Ordner app/, nie darin.
+HOME = APP.parent
 
 
 @dataclass
@@ -22,8 +24,7 @@ class Config:
     home: str = "demo"
     home_url: str = ""
     home_devices: list[dict] = field(default_factory=list)
-    https_only: bool = False
-    data_dir: Path = ROOT / "data"
+    data_dir: Path = HOME / "data"
 
 
 def load_env(path: Path) -> None:
@@ -36,8 +37,8 @@ def load_env(path: Path) -> None:
 
 
 def load(path: Path | None = None) -> Config:
-    load_env(ROOT / ".env")
-    path = path or Path(os.environ.get("JARVIS_CONFIG", ROOT / "jarvis.yaml"))
+    load_env(HOME / ".env")
+    path = path or Path(os.environ.get("JARVIS_CONFIG", HOME / "jarvis.yaml"))
     raw = yaml.safe_load(path.read_text(encoding="utf-8-sig")) if path.exists() else None
     raw = raw or {}
     assistant = raw.get("assistent") or {}
@@ -54,6 +55,5 @@ def load(path: Path | None = None) -> Config:
         home=home.get("anbieter", base.home),
         home_url=home.get("url", ""),
         home_devices=home.get("geraete") or [],
-        https_only=bool(raw.get("nur_https", False)),
         data_dir=Path(os.environ.get("JARVIS_DATA", base.data_dir)),
     )
