@@ -16,7 +16,7 @@ def test_siri_answers_in_plain_text_as_the_person(make):
     assert reply.status_code == 200 and reply.text == "Heute ist frei."
     assert reply.headers["content-type"] == "text/plain; charset=utf-8"
     question = claude.requests[0]["messages"][0]["content"]
-    assert "Ben" in question and "Siri" in question
+    assert "Ben" in question and "vorgelesen" in question
     # Private Termine anderer Personen kommen auch über Siri nicht an.
     assert claude.requests[1]["messages"][-1]["content"][0]["content"] == "[]"
 

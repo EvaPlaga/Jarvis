@@ -533,47 +533,74 @@ async function fetchSpeech(text) {
 }
 
 // Teilt nur an Satzenden, nach denen ein neuer Satz beginnt, nicht nach "5." oder "z. B.".
-function sentences(text) {
-  const parts = [];
-  for (const part of text.split(/(?<=[^\s\d.]{2}[.!?:]|[!?])\s+(?=[„"A-ZÄÖÜ\d])|\n+/)) {
-    if (!/[\p{L}\d]/u.test(part)) continue;
-    if (parts.length > 1 && parts.at(-1).length + part.length < 200) parts[parts.length - 1] += ` ${part}`;
-    else parts.push(...(part.match(/.{1,900}(?:\s|$)|.{1,900}/gs) ?? []));
-  }
-  return parts;
-}
+const SENTENCE_END = /(?<=[^\s\d.]{2}[.!?:]|[!?])\s+(?=[„"A-ZÄÖÜ\d])|\n+/;
 
-// Der erste Satz erklingt, während der nächste noch berechnet wird.
-async function speak(text) {
+// Nimmt eine Antwort Stück für Stück an und liest jeden Satz vor, sobald er fertig ist.
+function startSpeaking() {
   const run = ++speaking;
-  if (data.voice.state !== "ready") return speakInBrowser(text);
-  const parts = sentences(text);
-  let next = parts.length ? fetchSpeech(parts[0]) : null;
-  for (let i = 0; i < parts.length; i++) {
-    let sound;
-    try {
-      sound = await next;
-    } catch {
-      if (run === speaking) speakInBrowser(parts.slice(i).join(" "));
-      return;
+  let text = "";
+  let ended = false;
+  let wake = () => {};
+
+  function takePart(first) {
+    const parts = text.split(SENTENCE_END);
+    const rest = ended ? "" : parts.pop();
+    let part = parts.shift() ?? "";
+    // Bei einem langen ersten Satz schon mit dem Teil vor dem Komma beginnen.
+    const comma = first && (part || rest).match(/^.{20,}?,(?=\s)/s);
+    if (comma && (part || rest).length > 60) {
+      const cut = comma[0].length;
+      text = part ? [part.slice(cut), ...parts, rest].join("\n") : rest.slice(cut);
+      return comma[0];
     }
-    if (run !== speaking) return;
-    next = i + 1 < parts.length ? fetchSpeech(parts[i + 1]) : null;
-    next?.catch(() => {});
-    try {
-      await play(sound);
-    } catch {
-      return toast("Der Ton ließ sich nicht abspielen.");
+    // Der erste Satz soll schnell kommen, danach klingen kurze Sätze zusammen flüssiger.
+    while (!first && parts.length && part.length + parts[0].length < 200) part += ` ${parts.shift()}`;
+    if (part.length > 900) {
+      const cut = part.lastIndexOf(" ", 900);
+      parts.unshift(part.slice(cut > 0 ? cut : 900));
+      part = part.slice(0, cut > 0 ? cut : 900);
     }
-    if (run !== speaking) return;
+    text = [...parts, rest].join("\n");
+    return part;
   }
+
+  async function* sounds() {
+    let first = true;
+    while (run === speaking) {
+      const part = takePart(first);
+      if (/[\p{L}\d]/u.test(part)) {
+        first = false;
+        yield { part, sound: data?.voice.state === "ready" ? await fetchSpeech(part).catch(() => null) : null };
+      } else if (ended && !text) return;
+      else if (!part) await new Promise((resolve) => { wake = resolve; });
+    }
+  }
+
+  (async () => {
+    const source = sounds();
+    let next = source.next();
+    while (true) {
+      const { done, value } = await next;
+      if (done || run !== speaking) return;
+      next = source.next(); // Der nächste Satz wird schon berechnet, während dieser erklingt.
+      await (value.sound ? play(value.sound) : speakInBrowser(value.part));
+    }
+  })().catch(() => toast("Der Ton ließ sich nicht abspielen."));
+
+  return {
+    add(part) { text += part; wake(); },
+    end() { ended = true; wake(); },
+  };
 }
 
 function speakInBrowser(text) {
-  if (!("speechSynthesis" in window)) return;
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "de-DE";
-  speechSynthesis.speak(utterance);
+  if (!("speechSynthesis" in window)) return null;
+  return new Promise((resolve) => {
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "de-DE";
+    utterance.onend = utterance.onerror = resolve;
+    speechSynthesis.speak(utterance);
+  });
 }
 
 function voiceCard() {
@@ -587,19 +614,51 @@ function voiceCard() {
         h("div", { className: "inline" },
           h("select", { "aria-label": "Stimme", onchange: (e) => localStorage.setItem(VOICE, e.target.value) },
             voices.map((v) => h("option", { value: v, selected: v === chosenVoice() }, label(v)))),
-          h("button", { onclick: () => { unlockPlayer(); speak(`Hallo ${data.me.name}, ich bin ${data.assistant.name}. Morgen um 15:30 Uhr steht der Zahnarzt an. Soll ich dich vorher erinnern?`); } }, "Anhören"))]);
+          h("button", { onclick: () => { unlockPlayer(); const voice = startSpeaking(); voice.add(`Hallo ${data.me.name}, ich bin ${data.assistant.name}. Morgen um 15:30 Uhr steht der Zahnarzt an. Soll ich dich vorher erinnern?`); voice.end(); } }, "Anhören"))]);
+}
+
+async function askStream(body, onText, onDone) {
+  const failed = new Error("Jarvis ist gerade nicht erreichbar.");
+  const response = await fetch("/api/chat", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }).catch(() => { throw failed; });
+  if (!response.ok) throw new Error((await response.json().catch(() => null))?.detail ?? "Das hat nicht geklappt.");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let rest = "";
+  while (true) {
+    const { done, value } = await reader.read().catch(() => { throw failed; });
+    if (done) throw failed; // Die Antwort endet immer mit "done" oder "error".
+    const lines = (rest + decoder.decode(value, { stream: true })).split("\n");
+    rest = lines.pop();
+    for (const line of lines.map((l) => JSON.parse(l))) {
+      if (line.error) throw new Error(line.error);
+      if (line.done !== undefined) return onDone(line.done);
+      onText(line.text);
+    }
+  }
 }
 
 async function ask(text, spoken) {
   const answer = { text: "Einen Moment …" };
   bubbles.push({ text, mine: true }, answer);
   render();
+  const voice = spoken ? startSpeaking() : null;
+  let written = "";
   try {
-    answer.text = (await api("POST", "chat", { text })).text;
-    if (spoken) speak(answer.text);
+    await askStream({ text, spoken }, (part) => {
+      voice?.add(part);
+      written += part;
+      answer.text = written.trim() || answer.text;
+      if (answer.element) answer.element.textContent = answer.text;
+    }, (full) => {
+      if (!written.trim()) voice?.add(full);
+      answer.text = full;
+    });
   } catch (error) {
     Object.assign(answer, { text: error.message, error: true });
   }
+  voice?.end();
   await refresh(true);
 }
 
@@ -610,8 +669,10 @@ function chat() {
   }
   const input = h("input", { name: "text", required: true, maxLength: 4000, autocomplete: "off", "aria-label": "Nachricht", placeholder: "Setz Milch auf die Einkaufsliste", id: "chat-text" });
   return h("div", { className: "chat" },
-    h("div", { className: "bubbles", "aria-live": "polite" }, bubbles.map((b) =>
-      h("div", { className: `bubble ${b.mine ? "mine" : ""} ${b.error ? "error" : ""}` }, b.text))),
+    h("div", { className: "bubbles", "aria-live": "polite" }, bubbles.map((b) => {
+      b.element = h("div", { className: `bubble ${b.mine ? "mine" : ""} ${b.error ? "error" : ""}` }, b.text);
+      return b.element;
+    })),
     h("form", { className: "inline", onsubmit: (e) => { e.preventDefault(); const text = input.value; input.value = ""; ask(text, false); } },
       input,
       Recognition && window.isSecureContext && h("button", {

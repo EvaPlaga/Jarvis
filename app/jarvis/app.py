@@ -1,6 +1,8 @@
 """Webserver: Schnittstelle unter /api, Oberfläche aus web/."""
 
+import json
 import logging
+import queue
 import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -8,7 +10,7 @@ from typing import Annotated, Literal
 
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, NaiveDatetime, StringConstraints, model_validator
 
@@ -109,6 +111,7 @@ class Speech(BaseModel):
 
 class Chat(BaseModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    spoken: bool = False
 
 
 class SiriText(BaseModel):
@@ -314,7 +317,31 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
 
     @app.post("/api/chat")
     def chat(body: Chat, user: Person):
-        return {"text": assistant.ask(user, body.text)}
+        """Eine JSON-Zeile je Textstück ("text"), zum Schluss die ganze Antwort ("done") oder ein Fehler ("error")."""
+        lines = queue.SimpleQueue()
+
+        # Eigener Thread, damit angefangene Aktionen auch dann zu Ende laufen, wenn jemand die Seite schließt.
+        def work():
+            try:
+                lines.put({"done": assistant.ask(user, body.text, body.spoken, lambda part: lines.put({"text": part}))})
+            except AssistantError as error:
+                lines.put({"error": str(error)})
+            except Exception:
+                logging.getLogger("uvicorn.error").exception("Das Gespräch ist abgebrochen.")
+                lines.put({"error": "Das hat nicht geklappt."})
+            lines.put(None)
+
+        threading.Thread(target=work, daemon=True).start()
+        first = lines.get()
+        if "error" in first:
+            raise AssistantError(first["error"])
+
+        def output():
+            line = first
+            while line is not None:
+                yield json.dumps(line, ensure_ascii=False) + "\n"
+                line = lines.get()
+        return StreamingResponse(output(), media_type="application/x-ndjson")
 
     @app.post("/api/speech")
     def speech(body: Speech, user: Person):
@@ -345,7 +372,7 @@ def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastA
         if not body.text:
             return "Ich habe nichts verstanden."
         try:
-            return assistant.ask(user, body.text, siri=True)
+            return assistant.ask(user, body.text, spoken=True)
         except AssistantError as error:
             return PlainTextResponse(str(error), 503)
 

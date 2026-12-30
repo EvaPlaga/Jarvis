@@ -1,6 +1,7 @@
 """Gespräche mit Claude. Claude handelt immer mit den Rechten der Person, die schreibt."""
 
 import json
+import logging
 import os
 import threading
 import time
@@ -13,6 +14,8 @@ from anthropic import beta_tool
 from .auth import User
 from .config import Config
 from .providers.base import CalendarProvider, HomeProvider, NotFound, ProviderError, TaskProvider
+
+log = logging.getLogger("uvicorn.error")
 
 MAX_STEPS = 10
 IDLE_SECONDS = 30 * 60
@@ -179,36 +182,45 @@ class Assistant:
     def reset(self, user: User) -> None:
         self.chats.pop(user.id, None)
 
-    def ask(self, user: User, text: str, siri: bool = False) -> str:
+    def ask(self, user: User, text: str, spoken: bool = False, on_text=lambda part: None) -> str:
+        """on_text bekommt die Antwort Stück für Stück, während sie entsteht."""
         if not self.ready:
             raise AssistantError("Für Gespräche fehlt noch der Schlüssel ANTHROPIC_API_KEY in der Datei .env.")
         lock = self.locks.setdefault(user.id, threading.Lock())
         if not lock.acquire(blocking=False):
             raise AssistantError("Ich bin noch mit deiner letzten Nachricht beschäftigt.")
         try:
-            return self._ask(user, text, siri)
+            return self._ask(user, text, spoken, on_text)
         finally:
             lock.release()
 
-    def _ask(self, user: User, text: str, siri: bool) -> str:
+    def _ask(self, user: User, text: str, spoken: bool, on_text) -> str:
+        began, first = time.monotonic(), None
+
+        def passed_on(part: str) -> None:
+            nonlocal first
+            first = first or time.monotonic() - began
+            on_text(part)
+
         last, history = self.chats.get(user.id, (0.0, []))
         if time.time() - last > IDLE_SECONDS or len(history) > MAX_MESSAGES:
             history = []
         now = datetime.now(self.cfg.timezone).replace(tzinfo=None)
         context = f"[{WEEKDAYS[now.weekday()]}, {now:%Y-%m-%d %H:%M}, es schreibt {user.name}]"
-        if siri:
-            context += " [Diktiert über Siri, Hörfehler sind möglich. Siri liest die Antwort vor: höchstens drei kurze Sätze.]"
+        if spoken:
+            context += " [Gesprochen, Hörfehler sind möglich. Die Antwort wird vorgelesen: höchstens drei kurze Sätze.]"
         messages = [*history, {"role": "user", "content": f"{context}\n{text}"}]
         tools = build_tools(user, *self.services)
         by_name = {tool.name: tool for tool in tools}
 
-        for _ in range(MAX_STEPS):
-            response = self._create(messages, tools)
+        for step in range(1, MAX_STEPS + 1):
+            response = self._create(messages, tools, passed_on)
             if response.stop_reason == "refusal":
                 raise AssistantError("Dabei kann ich nicht helfen.")
             messages.append({"role": "assistant", "content": response.content})
             if response.stop_reason != "tool_use":
                 break
+            on_text("\n")
             messages.append({"role": "user", "content": [
                 self._run(by_name, block) for block in response.content if block.type == "tool_use"]})
         else:
@@ -216,11 +228,13 @@ class Assistant:
         if response.stop_reason != "end_turn":
             raise AssistantError("Die Antwort wurde abgebrochen. Ein Teil kann schon erledigt sein.")
         self.chats[user.id] = (time.time(), messages)
+        log.info("Antwort von Claude: Beginn nach %.1f s, fertig nach %.1f s, %d Anfragen.",
+                 first or 0, time.monotonic() - began, step)
         return "\n".join(b.text for b in response.content if b.type == "text").strip() or "Erledigt."
 
-    def _create(self, messages: list, tools: list):
+    def _create(self, messages: list, tools: list, on_text):
         try:
-            return self.client.beta.messages.create(
+            with self.client.beta.messages.stream(
                 model=self.cfg.assistant_model,
                 max_tokens=16000,
                 system=SYSTEM.format(name=self.cfg.assistant_name, rules=self.cfg.assistant_rules),
@@ -231,7 +245,10 @@ class Assistant:
                 fallbacks="default",
                 tools=tools,
                 messages=messages,
-            )
+            ) as stream:
+                for part in stream.text_stream:
+                    on_text(part)
+                return stream.get_final_message()
         except anthropic.AuthenticationError as error:
             raise AssistantError("Der Schlüssel ANTHROPIC_API_KEY wird nicht akzeptiert.") from error
         except anthropic.RateLimitError as error:
