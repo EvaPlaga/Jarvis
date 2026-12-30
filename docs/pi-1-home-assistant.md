@@ -77,6 +77,8 @@ Am Beispiel von Rollo 1, für jedes Gerät einzeln:
 
 **Markise:** Ersetze sie erst, wenn ein echter Windsensor da ist. Sonst schützt nur der
 simulierte Wind, und der ist immer null. Prüfe vorher von Hand, dass „Schließen“ wirklich einfährt.
+Die Wetterstation Shelly Ecowitt WS90 liefert Wind und Regen. Nimm als `sensor.wind` den Wert für
+**Böen** (gust), nicht den Durchschnitt. Er darf in km/h oder m/s kommen.
 
 **Staubsauger (Dreame L10s Pro Ultra Heat):** Home Assistant hat dafür keine eigene Integration.
 Die Erweiterung [Dreame Vacuum](https://dv.tasshack.com/guide/more/supported-devices) führt das Modell
