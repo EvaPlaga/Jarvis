@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 import requests
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from py_vapid import Vapid
+from py_vapid import Vapid, VapidException
 from pywebpush import WebPushException, webpush
 
 from .auth import User
@@ -61,10 +61,11 @@ class Push:
         with self.db.connect() as con:
             con.execute("DELETE FROM push WHERE endpoint = ? AND user_id = ?", (endpoint, user.id))
 
-    def notify(self, title: str, body: str, tag: str, user_id: int | None) -> int:
-        """Schickt an alle Geräte einer Person oder, ohne user_id, an alle Personen."""
+    def notify(self, title: str, body: str, tag: str, user_id: int | None, endpoint: str | None = None) -> int:
+        """Schickt an alle Geräte einer Person oder, ohne user_id, an alle Personen. endpoint wählt ein Gerät aus."""
         with self.db.connect() as con:
-            rows = con.execute("SELECT * FROM push WHERE ? IS NULL OR user_id = ?", (user_id, user_id)).fetchall()
+            rows = con.execute("SELECT * FROM push WHERE (? IS NULL OR user_id = ?) AND (? IS NULL OR endpoint = ?)",
+                               (user_id, user_id, endpoint, endpoint)).fetchall()
         sent = 0
         for row in rows:
             try:
@@ -80,7 +81,7 @@ class Push:
                         con.execute("DELETE FROM push WHERE endpoint = ?", (row["endpoint"],))
                 else:
                     log.warning("Mitteilung nicht zugestellt (Status %s).", status)
-            except (requests.RequestException, ValueError) as error:
+            except (requests.RequestException, VapidException, ValueError) as error:
                 log.warning("Mitteilung nicht zugestellt (%s).", type(error).__name__)
         return sent
 
@@ -110,7 +111,9 @@ class Reminders:
         if (now - start).total_seconds() > self.MAX_CATCH_UP_HOURS * 3600:
             start = now.replace(hour=0, minute=0, second=0, microsecond=0)
         for item in self.between(start, now) if start < now else []:
-            self.push.notify(item["title"], item["body"], item["key"], None if item["shared"] else item["owner_id"])
+            sent = self.push.notify(
+                item["title"], item["body"], item["key"], None if item["shared"] else item["owner_id"])
+            log.info("Erinnerung fällig, an %d Geräte geschickt.", sent)
 
     def run(self) -> None:
         while not self.stop.wait(20):
