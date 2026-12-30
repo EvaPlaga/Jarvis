@@ -65,4 +65,10 @@ class VoiceProvider(Protocol):
         """Läuft beim Start im Hintergrund und setzt state."""
         ...
 
-    def speak(self, text: str, voice: str) -> bytes: ...  # WAV
+    def warm_up(self) -> None:
+        """Wird gerufen, sobald jemand zu sprechen beginnt, damit die Antwort schneller kommt."""
+        ...
+
+    def speak(self, text: str, voice: str, quick: bool = False) -> bytes:
+        """Liefert WAV. quick: Jemand wartet auf den ersten Satz, Tempo geht vor Klang."""
+        ...
