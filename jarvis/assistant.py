@@ -134,7 +134,10 @@ def build_tools(user: User, calendar: CalendarProvider, tasks: TaskProvider,
 
     @beta_tool
     def list_devices() -> str:
-        """Liest Zustand und mögliche Aktionen aller Geräte im Haus."""
+        """Liest Zustand und mögliche Aktionen aller Geräte, Messwerte und Abläufe im Haus.
+
+        Steht bei einem Eintrag ein hint und ist sein state "on", gilt dieser Hinweis gerade.
+        """
         return dump(home.devices())
 
     @beta_tool
@@ -144,10 +147,10 @@ def build_tools(user: User, calendar: CalendarProvider, tasks: TaskProvider,
         Args:
             device_id: id aus list_devices.
             action: Eine der dort genannten Aktionen.
-            value: Zieltemperatur in Grad, nur bei set_temperature.
+            value: Zieltemperatur in Grad bei set_temperature, Dauer in Minuten bei Abläufen mit minutes.
         """
         home.command(device_id, action, value)
-        return "Befehl gesendet."
+        return "Befehl gesendet. Ob er schon wirkt, zeigt list_devices."
 
     return [list_events, add_event, delete_event, list_tasks, add_list, add_task, set_task_done,
             list_devices, control_device]

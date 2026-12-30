@@ -97,3 +97,5 @@ main { padding: 32px clamp(16px, 4vw, 48px) 48px; max-width: 1080px; width: 100%
   #toasts { bottom: 76px; justify-items: stretch; }
 }
 [hidden] { display: none !important; }
+.hint { border-left: 4px solid var(--accent); padding: 8px 12px; background: var(--bg); }
+.stack { display: grid; gap: 24px; min-width: 0; }

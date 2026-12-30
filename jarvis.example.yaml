@@ -25,6 +25,12 @@ haus:
   # geraete:
   #   - {id: cover.rollo_wohnzimmer, name: Rollo Wohnzimmer}
   #   - {id: climate.bad, name: Heizung Bad}
+  #   - {id: sensor.waschmaschine_status, name: Waschmaschine}
+  #   - {id: script.gute_nacht, name: Gute Nacht}
+  #   # "minuten" bietet Knöpfe an und übergibt die Dauer als Variable "minuten".
+  #   - {id: script.garten_bewaessern, name: Garten gießen, minuten: [5, 10, 20]}
+  #   # Erscheint nur, solange der Melder anschlägt.
+  #   - {id: binary_sensor.markise_gesperrt, name: Markisensperre, hinweis: Die Markise bleibt wegen Wind oder Regen eingefahren.}
 
 # Auf true stellen, sobald Jarvis über https erreichbar ist.
 nur_https: false
