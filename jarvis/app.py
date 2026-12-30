@@ -1,0 +1,225 @@
+"""Webserver: Schnittstelle unter /api, Oberfläche aus web/."""
+
+import logging
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
+from typing import Annotated, Literal
+
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Response
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, NaiveDatetime, StringConstraints, model_validator
+
+from . import config, providers
+from .assistant import Assistant, AssistantError
+from .auth import SESSION_SECONDS, Auth, AuthError, User
+from .db import Database
+from .providers.base import NotFound, ProviderError
+
+DAYS_AHEAD = 31
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+Password = Annotated[str, StringConstraints(min_length=8, max_length=200)]
+
+
+class Login(BaseModel):
+    name: Text
+    password: Annotated[str, StringConstraints(max_length=200)]
+
+
+class Setup(BaseModel):
+    code: Text
+    name: Text
+    password: Password
+
+
+class NewUser(BaseModel):
+    name: Text
+    password: Password
+    role: Literal["member", "display"]
+
+
+class NewEvent(BaseModel):
+    title: Text
+    start: NaiveDatetime
+    end: NaiveDatetime
+    all_day: bool = False
+    location: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+    repeat: Literal["none", "daily", "weekly", "monthly", "yearly"] = "none"
+    shared: bool = True
+
+    @model_validator(mode="after")
+    def order(self):
+        if self.end <= self.start:
+            raise ValueError("Das Ende muss nach dem Beginn liegen.")
+        return self
+
+
+class NewList(BaseModel):
+    name: Text
+    kind: Literal["list", "project"] = "list"
+    shared: bool = True
+
+
+class NewTask(BaseModel):
+    title: Text
+    due: NaiveDatetime | None = None
+
+
+class Done(BaseModel):
+    done: bool
+
+
+class Command(BaseModel):
+    action: Text
+    value: float | None = None
+
+
+class Chat(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
+def create_app(cfg: config.Config | None = None, assistant_client=None) -> FastAPI:
+    cfg = cfg or config.load()
+    db = Database(cfg.data_dir / "jarvis.db")
+    auth = Auth(db)
+    calendar, tasks, home = providers.build(cfg, db)
+    assistant = Assistant(cfg, calendar, tasks, home, client=assistant_client)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        if auth.needs_setup():
+            logging.getLogger("uvicorn.error").info("Einrichtungscode für die erste Anmeldung: %s", auth.setup_code)
+        yield
+
+    app = FastAPI(title="Jarvis", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.auth = auth
+
+    @app.middleware("http")
+    async def headers(request, call_next):
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Cache-Control"] = "no-store" if request.url.path.startswith("/api") else "no-cache"
+        return response
+
+    def handler(status: int, fallback: str | None = None):
+        async def handle(_, error):
+            return JSONResponse({"detail": fallback or str(error)}, status_code=status)
+        return handle
+
+    app.add_exception_handler(NotFound, handler(404, "Diesen Eintrag gibt es nicht."))
+    app.add_exception_handler(AuthError, handler(403))
+    app.add_exception_handler(ProviderError, handler(502))
+    app.add_exception_handler(AssistantError, handler(503))
+
+    def current(jarvis: Annotated[str | None, Cookie()] = None) -> User:
+        user = auth.user_for(jarvis)
+        if not user:
+            raise HTTPException(401, "Bitte melde dich an.")
+        return user
+
+    def person(user: Annotated[User, Depends(current)]) -> User:
+        if user.is_display:
+            raise HTTPException(403, "Das geht auf dem Touchscreen nicht.")
+        return user
+
+    def admin(user: Annotated[User, Depends(current)]) -> User:
+        if user.role != "admin":
+            raise HTTPException(403, "Das darf nur die Verwaltung.")
+        return user
+
+    Anyone, Person, Admin = (Annotated[User, Depends(d)] for d in (current, person, admin))
+
+    def set_cookie(response: Response, token: str) -> None:
+        response.set_cookie("jarvis", token, max_age=SESSION_SECONDS, httponly=True,
+                            samesite="strict", secure=cfg.https_only)
+
+    @app.get("/api/status")
+    def status():
+        return {"household": cfg.household, "assistant": cfg.assistant_name, "setup": auth.needs_setup()}
+
+    @app.post("/api/setup")
+    def setup(body: Setup, response: Response):
+        user = auth.create_first_admin(body.code, body.name, body.password)
+        tasks.add_list(user, name="Einkaufen", kind="list", shared=True)
+        set_cookie(response, auth.start_session(user.id))
+
+    @app.post("/api/login")
+    def login(body: Login, response: Response):
+        set_cookie(response, auth.login(body.name, body.password))
+
+    @app.post("/api/logout")
+    def logout(response: Response, user: Anyone, jarvis: Annotated[str, Cookie()]):
+        auth.logout(jarvis)
+        response.delete_cookie("jarvis")
+
+    @app.get("/api/overview")
+    def overview(user: Anyone):
+        now = datetime.now(cfg.timezone).replace(tzinfo=None)
+        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        try:
+            devices, home_error = home.devices(), None
+        except ProviderError as error:
+            devices, home_error = [], str(error)
+        return {
+            "me": {"name": user.name, "role": user.role},
+            "household": cfg.household,
+            "now": now.isoformat(timespec="minutes"),
+            "events": calendar.events(user, today, today + timedelta(days=DAYS_AHEAD)),
+            "lists": tasks.lists(user),
+            "devices": devices,
+            "home_error": home_error,
+            "home_demo": cfg.home == "demo",
+            "assistant": {"name": cfg.assistant_name, "ready": assistant.ready},
+        }
+
+    @app.get("/api/users")
+    def users(user: Admin):
+        return [{"id": u.id, "name": u.name, "role": u.role} for u in auth.users()]
+
+    @app.post("/api/users", status_code=201)
+    def add_user(body: NewUser, user: Admin):
+        return {"id": auth.create_user(body.name, body.password, body.role).id}
+
+    @app.post("/api/events", status_code=201)
+    def add_event(body: NewEvent, user: Person):
+        return {"id": calendar.add(user, **body.model_dump())}
+
+    @app.delete("/api/events/{event_id}", status_code=204)
+    def delete_event(event_id: int, user: Person):
+        calendar.delete(user, event_id)
+
+    @app.post("/api/lists", status_code=201)
+    def add_list(body: NewList, user: Person):
+        return {"id": tasks.add_list(user, **body.model_dump())}
+
+    @app.delete("/api/lists/{list_id}", status_code=204)
+    def delete_list(list_id: int, user: Person):
+        tasks.delete_list(user, list_id)
+
+    @app.post("/api/lists/{list_id}/tasks", status_code=201)
+    def add_task(list_id: int, body: NewTask, user: Person):
+        return {"id": tasks.add_task(user, list_id, **body.model_dump())}
+
+    @app.put("/api/tasks/{task_id}/done", status_code=204)
+    def set_done(task_id: int, body: Done, user: Anyone):
+        tasks.set_done(user, task_id, body.done)
+
+    @app.delete("/api/tasks/{task_id}", status_code=204)
+    def delete_task(task_id: int, user: Person):
+        tasks.delete_task(user, task_id)
+
+    @app.post("/api/devices/{device_id}", status_code=204)
+    def command(device_id: str, body: Command, user: Anyone):
+        home.command(device_id, body.action, body.value)
+
+    @app.post("/api/chat")
+    def chat(body: Chat, user: Person):
+        return {"text": assistant.ask(user, body.text)}
+
+    @app.delete("/api/chat", status_code=204)
+    def reset_chat(user: Person):
+        assistant.reset(user)
+
+    app.mount("/", StaticFiles(directory=config.ROOT / "web", html=True))
+    return app

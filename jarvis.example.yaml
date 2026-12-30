@@ -1,0 +1,30 @@
+# Kopiere diese Datei nach jarvis.yaml und passe sie an.
+# jarvis.yaml bleibt auf deinem Gerät und wird nicht ins Repo geladen.
+
+haushalt: Zuhause
+zeitzone: Europe/Berlin
+
+# Woher Termine und Aufgaben kommen. Bisher gibt es "lokal" (eigene Datenbank).
+termine: lokal
+aufgaben: lokal
+
+assistent:
+  name: Jarvis
+  # Braucht ANTHROPIC_API_KEY in der Datei .env. Kosten entstehen pro Anfrage.
+  modell: claude-opus-5-6
+  # Zusätzliche Regeln für Gespräche, frei formulierbar.
+  regeln: |
+    Antworte kurz und freundlich auf Deutsch und duze alle.
+
+haus:
+  # "demo" zeigt ausgedachte Geräte, "homeassistant" steuert echte.
+  anbieter: demo
+  # Nur für "homeassistant". Das Token steht als HOME_ASSISTANT_TOKEN in .env.
+  # url: http://homeassistant.local:8123
+  # Nur die hier genannten Geräte sind in Jarvis sichtbar und steuerbar.
+  # geraete:
+  #   - {id: cover.rollo_wohnzimmer, name: Rollo Wohnzimmer}
+  #   - {id: climate.bad, name: Heizung Bad}
+
+# Auf true stellen, sobald Jarvis über https erreichbar ist.
+nur_https: false

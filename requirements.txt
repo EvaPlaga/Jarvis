@@ -1,0 +1,7 @@
+anthropic>=2.25,<3
+fastapi>=0.170,<1
+httpx>=0.29,<1
+python-dateutil>=2.9
+PyYAML>=6.0,<7
+tzdata
+uvicorn>=0.58,<1

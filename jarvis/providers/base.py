@@ -1,0 +1,45 @@
+"""Schnittstellen der austauschbaren Bausteine.
+
+Jede Methode bekommt die angemeldete Person und muss selbst dafür sorgen, dass
+private Einträge anderer unsichtbar bleiben. Der Touchscreen (Rolle "display")
+sieht nur Gemeinsames.
+"""
+
+from datetime import datetime
+from typing import Protocol
+
+from ..auth import User
+
+REPEATS = ("none", "daily", "weekly", "monthly", "yearly")
+
+
+class NotFound(Exception):
+    """Eintrag fehlt oder ist für diese Person nicht sichtbar."""
+
+
+class ProviderError(Exception):
+    """Der Dienst ist nicht erreichbar oder lehnt die Aktion ab."""
+
+
+class CalendarProvider(Protocol):
+    def events(self, user: User, start: datetime, end: datetime) -> list[dict]: ...
+    def add(self, user: User, *, title: str, start: datetime, end: datetime, all_day: bool,
+            location: str, repeat: str, shared: bool) -> int: ...
+    def delete(self, user: User, event_id: int) -> None: ...
+
+
+class TaskProvider(Protocol):
+    def lists(self, user: User) -> list[dict]: ...
+    def add_list(self, user: User, *, name: str, kind: str, shared: bool) -> int: ...
+    def delete_list(self, user: User, list_id: int) -> None: ...
+    def add_task(self, user: User, list_id: int, *, title: str, due: datetime | None) -> int: ...
+    def set_done(self, user: User, task_id: int, done: bool) -> None: ...
+    def delete_task(self, user: User, task_id: int) -> None: ...
+
+
+class HomeProvider(Protocol):
+    def devices(self) -> list[dict]:
+        """Je Gerät: id, name, kind (light, switch, cover, climate), state, value, actions."""
+        ...
+
+    def command(self, device_id: str, action: str, value: float | None) -> None: ...

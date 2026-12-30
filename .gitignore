@@ -1,0 +1,8 @@
+# Persönliche Daten und Zugangsschlüssel gehören nie ins Repo
+/data/
+/jarvis.yaml
+/.env
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
