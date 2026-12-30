@@ -1,0 +1,114 @@
+# Sonnenschutz im Sommer: morgens die Ostseite, abends die Westseite.
+# Der Sonnenstand kommt aus Home Assistant (sun.sun, berechnet aus dem Standort).
+# sensor.helligkeit (Lux) ist freiwillig: Ist er da, wird nur bei echter Sonne beschattet.
+input_boolean:
+  sonnenschutz:
+    name: Sonnenschutz im Sommer
+    icon: mdi:sun-thermometer
+
+input_number:
+  sonnenschutz_position:
+    name: Rollos bei Sonne noch offen
+    min: 20
+    max: 80
+    step: 5
+    unit_of_measurement: "%"
+    icon: mdi:window-shutter
+  sonnenschutz_helligkeit:
+    name: Als sonnig gilt ab (Anteil der Helligkeit bei klarem Himmel)
+    min: 40
+    max: 90
+    step: 5
+    unit_of_measurement: "%"
+    icon: mdi:brightness-6
+
+template:
+  - binary_sensor:
+      - name: Sonne auf Ostseite
+        unique_id: sonne_auf_ostseite
+        icon: mdi:weather-sunset-up
+        # Ein paar Minuten warten, damit einzelne Wolken die Rollos nicht hin und her fahren.
+        delay_on: "00:05:00"
+        delay_off: "00:20:00"
+        variables: {side: 90}
+        state: &sun_on_side >
+          {% set elevation = state_attr('sun.sun', 'elevation') | float(-90) %}
+          {% set angle = ((state_attr('sun.sun', 'azimuth') | float(0) - side + 180) % 360 - 180) | abs %}
+          {% set clear_sky = 104650 * sin(elevation * pi / 180) - 3450 %}
+          {% set needed = clear_sky * states('input_number.sonnenschutz_helligkeit') | float(40) / 100 %}
+          {{ now().month in [5, 6, 7, 8, 9] and elevation >= 3 and angle <= 65
+             and (not has_value('sensor.helligkeit') or states('sensor.helligkeit') | float(0) >= needed) }}
+      - name: Sonne auf Westseite
+        unique_id: sonne_auf_westseite
+        icon: mdi:weather-sunset-down
+        delay_on: "00:05:00"
+        delay_off: "00:20:00"
+        variables: {side: 270}
+        state: *sun_on_side
+
+automation:
+  - id: sonnenschutz_an
+    alias: Sonnenschutz herunterfahren
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: [binary_sensor.sonne_auf_ostseite, binary_sensor.sonne_auf_westseite]
+        to: "on"
+      - trigger: state
+        entity_id: input_boolean.sonnenschutz
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.sonnenschutz
+        state: "on"
+    actions:
+      - variables:
+          position: "{{ states('input_number.sonnenschutz_position') | int(20) }}"
+          # Aussperrschutz: Türrollos nur bei sicher geschlossener Tür
+          blocked: >
+            {{ [] if is_state('binary_sensor.terrassentuer', 'off')
+               else (state_attr('cover.rollos_vor_turen', 'entity_id') or []) | list }}
+          # Nur weiter offene Rollos, geschlossene bleiben zu
+          covers: >
+            {% set ns = namespace(found=[]) %}
+            {% for side in ['ostseite', 'westseite'] if is_state('binary_sensor.sonne_auf_' ~ side, 'on') %}
+              {% for cover in state_attr('cover.rollos_' ~ side, 'entity_id') or []
+                 if cover not in blocked and state_attr(cover, 'current_position') | int(0) > position %}
+                {% set ns.found = ns.found + [cover] %}
+              {% endfor %}
+            {% endfor %}
+            {{ ns.found }}
+      - condition: template
+        value_template: "{{ covers | count > 0 }}"
+      - action: cover.set_cover_position
+        target: {entity_id: "{{ covers }}"}
+        data: {position: "{{ position }}"}
+
+  - id: sonnenschutz_aus
+    alias: Sonnenschutz wieder öffnen
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: [binary_sensor.sonne_auf_ostseite, binary_sensor.sonne_auf_westseite]
+        from: "on"
+        to: "off"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.sonnenschutz
+        state: "on"
+    actions:
+      - variables:
+          position: "{{ states('input_number.sonnenschutz_position') | int(20) }}"
+          side: "{{ trigger.entity_id.split('_')[-1] }}"
+          # Nur Rollos, die noch in der Schattenstellung stehen. Von Hand verstellte bleiben, wie sie sind.
+          covers: >
+            {% set ns = namespace(found=[]) %}
+            {% for cover in state_attr('cover.rollos_' ~ side, 'entity_id') or []
+               if (state_attr(cover, 'current_position') | int(-99) - position) | abs <= 5 %}
+              {% set ns.found = ns.found + [cover] %}
+            {% endfor %}
+            {{ ns.found }}
+      - condition: template
+        value_template: "{{ covers | count > 0 }}"
+      - action: cover.open_cover
+        target: {entity_id: "{{ covers }}"}

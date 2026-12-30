@@ -37,8 +37,28 @@ automation:
         entity_id: input_boolean.rollos_automatik
         state: "on"
     actions:
-      - action: cover.open_cover
-        target: {entity_id: cover.alle_rollos}
+      - variables:
+          position: "{{ states('input_number.sonnenschutz_position') | int(20) }}"
+          # Türrollos fahren morgens immer ganz auf
+          doors: "{{ (state_attr('cover.rollos_vor_turen', 'entity_id') or []) | list }}"
+          # Steht die Sonne schon auf dem Fenster, geht es gleich in die Schattenstellung
+          shaded: >
+            {% set ns = namespace(found=[]) %}
+            {% for side in ['ostseite', 'westseite']
+               if is_state('input_boolean.sonnenschutz', 'on') and is_state('binary_sensor.sonne_auf_' ~ side, 'on') %}
+              {% set ns.found = ns.found + (state_attr('cover.rollos_' ~ side, 'entity_id') or []) | list %}
+            {% endfor %}
+            {{ ns.found | reject('in', doors) | list }}
+          free: "{{ state_attr('cover.alle_rollos', 'entity_id') | reject('in', shaded) | list }}"
+      - if: "{{ free | count > 0 }}"
+        then:
+          - action: cover.open_cover
+            target: {entity_id: "{{ free }}"}
+      - if: "{{ shaded | count > 0 }}"
+        then:
+          - action: cover.set_cover_position
+            target: {entity_id: "{{ shaded }}"}
+            data: {position: "{{ position }}"}
 
   - id: rollos_abends_zu
     alias: Rollos abends schließen
@@ -51,5 +71,11 @@ automation:
         entity_id: input_boolean.rollos_automatik
         state: "on"
     actions:
+      - variables:
+          # Aussperrschutz: Türrollos nur bei sicher geschlossener Tür
+          blocked: >
+            {{ [] if is_state('binary_sensor.terrassentuer', 'off')
+               else (state_attr('cover.rollos_vor_turen', 'entity_id') or []) | list }}
       - action: cover.close_cover
-        target: {entity_id: cover.alle_rollos}
+        target:
+          entity_id: "{{ state_attr('cover.alle_rollos', 'entity_id') | reject('in', blocked) | list }}"

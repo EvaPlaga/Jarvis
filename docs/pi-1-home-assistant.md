@@ -97,6 +97,25 @@ als unterstützt. Sie stammt von der Community, nicht von Dreame oder Home Assis
 Unter **Haus > Einstellungen** (Zahnrad) stellst du Uhrzeit, Windgrenze und Temperaturen ein.
 Erst danach schaltest du „Rollos automatisch fahren“ und „Heizung nach Zeitplan“ ein.
 
+**Sonnenschutz:** Von Mai bis September fahren morgens die Rollos der Ostseite und nachmittags bis abends
+die der Westseite in eine Schattenstellung. Danach öffnen sie wieder. Rollos, die du dazwischen von Hand
+verstellst, bleiben stehen.
+
+1. Prüfe unter **Einstellungen > System > Allgemein**, dass der Standort stimmt. Daraus wird der Sonnenstand berechnet.
+2. Vergib die Entitäts-IDs passend: Rollo 1 Küche (Ostseite), Rollo 2 bis 4 Wohnzimmerfenster und
+   Rollo 5 Wohnzimmertür (Westseite). Andere Zuordnungen trägst du in
+   `/config/packages/jarvis_eigene/sonnenschutz_rollos.yaml` ein und startest neu.
+3. Kalibriere jeden Shelly einmal in der Shelly-App. Sonst kann er keine Zwischenstellung anfahren.
+4. Stelle unter **Haus > Einstellungen** ein, wie weit die Rollos offen bleiben, und schalte „Sonnenschutz im Sommer“ ein.
+
+Mit der Wetterstation WS90 bleibt der Sonnenschutz an trüben Tagen aus. Ändere dafür die Entitäts-ID ihres
+Helligkeitswerts auf `sensor.helligkeit`. Sie sollte frei stehen und morgens wie abends Sonne bekommen.
+
+**Rollo vor der Tür:** Damit niemand ausgesperrt wird, fährt es von allein nur herunter, wenn ein Türsensor
+„geschlossen“ meldet. Gib dem Sensor die Entitäts-ID `binary_sensor.terrassentuer`. Ohne Sensor bleibt das
+Rollo abends und bei Sonne oben. „Gute Nacht“ fährt es herunter, außer der Sensor meldet eine offene Tür.
+Der Schalter „Alle Rollos“ fährt es immer mit.
+
 ## Weiter
 
 Die Jarvis-App, der Zugriff vom Handy und der Touchscreen folgen in [Teil 2](pi.md).

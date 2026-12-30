@@ -1,0 +1,23 @@
+# Welche Rollos liegen auf welcher Seite, und welches hängt vor einer Tür?
+# Diese Datei wird bei Aktualisierungen nicht überschrieben.
+cover:
+  - platform: group
+    name: Rollos Ostseite
+    unique_id: rollos_ostseite
+    entities:
+      - cover.rollo_1  # Küche
+  - platform: group
+    name: Rollos Westseite
+    unique_id: rollos_westseite
+    entities:
+      - cover.rollo_2  # Wohnzimmer, Fenster
+      - cover.rollo_3  # Wohnzimmer, Fenster
+      - cover.rollo_4  # Wohnzimmer, Fenster
+      - cover.rollo_5  # Wohnzimmer, Tür
+  # Diese Rollos fahren von allein nur herunter, wenn binary_sensor.terrassentuer "geschlossen" meldet.
+  # Ohne Türsensor bleiben sie oben, damit niemand ausgesperrt wird.
+  - platform: group
+    name: Rollos vor Türen
+    unique_id: rollos_tueren
+    entities:
+      - cover.rollo_5

@@ -20,9 +20,14 @@ script:
     sequence:
       - action: light.turn_off
         target: {entity_id: all}
+      - variables:
+          # Meldet der Türsensor "offen", bleibt das Türrollo oben. Ohne Sensor fährt es auf diesen Befehl mit.
+          blocked: >
+            {{ (state_attr('cover.rollos_vor_turen', 'entity_id') or []) | list
+               if is_state('binary_sensor.terrassentuer', 'on') else [] }}
       - action: cover.close_cover
         target:
-          entity_id: [cover.alle_rollos, cover.markise]
+          entity_id: "{{ state_attr('cover.alle_rollos', 'entity_id') | reject('in', blocked) | list + ['cover.markise'] }}"
   haus_verlassen:
     alias: Haus verlassen
     icon: mdi:home-export-outline

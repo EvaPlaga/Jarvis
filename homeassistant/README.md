@@ -6,13 +6,13 @@ angeschlossen sind, laufen alle Funktionen mit simulierten Geräten.
 
 | Ort | Inhalt | Bei Aktualisierung |
 |---|---|---|
-| `packages/jarvis/` | Rollos, Markise, Heizung, Garten, Haushalt, Staubsauger | wird ersetzt |
+| `packages/jarvis/` | Rollos, Sonnenschutz, Markise, Heizung, Garten, Haushalt, Staubsauger | wird ersetzt |
 | `jarvis/haus.yaml` | technische Übersicht „Haus“ | wird ersetzt |
-| `packages/jarvis_eigene/` | eigene Heizzeiten | bleibt |
+| `packages/jarvis_eigene/` | eigene Heizzeiten, Zuordnung der Rollos zu Ost- und Westseite | bleibt |
 | `packages/jarvis_simulation/` | ein simuliertes Gerät pro Datei, wird nach und nach gelöscht | bleibt |
 | `einrichten.sh` | kopiert alles nach `/config`, prüft und startet neu | |
 
-Die Automatik für Rollos und Heizung ist nach der Einrichtung aus.
+Die Automatik für Rollos, Sonnenschutz und Heizung ist nach der Einrichtung aus.
 
 **Markise:** „Geschlossen“ heißt eingefahren. Der Schutz ist nur so gut wie der Windwert,
 deshalb braucht `sensor.wind` einen echten Windsensor am Haus.
@@ -27,4 +27,4 @@ Dieses Repo ist öffentlich. Adresse, Passwörter und Schlüssel gehören nicht 
     python3 homeassistant/test/pruefen.py /pfad/zu/hass
 
 Richtet mit `einrichten.sh` eine Wegwerf-Kopie ein (geprüft mit Home Assistant 2026.12.4)
-und spielt Wind, Regen, Abwesenheit und die übrigen Abläufe durch.
+und spielt Wind, Regen, Sonne, Abwesenheit und die übrigen Abläufe durch.
