@@ -78,6 +78,18 @@ Am Beispiel von Rollo 1, für jedes Gerät einzeln:
 **Markise:** Ersetze sie erst, wenn ein echter Windsensor da ist. Sonst schützt nur der
 simulierte Wind, und der ist immer null. Prüfe vorher von Hand, dass „Schließen“ wirklich einfährt.
 
+**Staubsauger (Dreame L10s Pro Ultra Heat):** Home Assistant hat dafür keine eigene Integration.
+Die Erweiterung [Dreame Vacuum](https://dv.tasshack.com/guide/more/supported-devices) führt das Modell
+als unterstützt. Sie stammt von der Community, nicht von Dreame oder Home Assistant.
+
+1. Öffne **Einstellungen > Marketplace** (ab Home Assistant 2026.11) und bestätige beim ersten Mal den Hinweis.
+2. Suche unter **Durchstöbern** nach „Dreame Vacuum“, installiere die Erweiterung und starte Home Assistant neu.
+3. Füge unter **Einstellungen > Geräte & Dienste** die Integration „Dreame Vacuum“ hinzu. Melde dich mit
+   E-Mail und Passwort der Dreamehome-App an und wähle das Land, das in der App eingestellt ist.
+   Meldest du dich dort mit Apple oder Google an, lege in der App zuerst ein eigenes Passwort fest.
+   Eine Anmeldung per Telefonnummer funktioniert nicht.
+4. Lösche `sim_staubsauger.yaml` und ändere die Entitäts-ID wie oben auf `vacuum.staubsauger`.
+
 ## 6. Automatik einschalten
 
 Unter **Haus > Einstellungen** (Zahnrad) stellst du Uhrzeit, Windgrenze und Temperaturen ein.
