@@ -32,6 +32,8 @@ Unter Windows öffnet sich Jarvis von selbst im Browser, sonst öffne http://loc
 
 Lädt die Adresse nicht: Läuft Jarvis noch? Ist Tailscale auf beiden Geräten verbunden, mit demselben Konto? Sind auf der Seite [DNS](https://login.tailscale.com/admin/dns) **MagicDNS** und **HTTPS Certificates** eingeschaltet? Beim ersten Aufruf kann es etwas dauern, bis das Zertifikat da ist.
 
+**Unter Windows aktualisieren:** Schließe das schwarze Fenster, [lade die neue ZIP-Datei](https://github.com/EvaPlaga/Jarvis/archive/refs/heads/main.zip) und entpacke sie. Kopiere den Inhalt des Ordners `Jarvis-main` in deinen bisherigen Jarvis-Ordner und wähle „Dateien im Ziel ersetzen“. Starte dann wieder `start.bat`. `data`, `.env` und `jarvis.yaml` stehen nicht in der ZIP-Datei und bleiben deshalb erhalten. Lösche den alten Ordner nicht.
+
 **Touchscreen:** Lege unter „Mehr“ einen Zugang der Art „Touchscreen“ an und melde das Gerät damit an. Es zeigt nur Gemeinsames, kann Aufgaben abhaken und Geräte bedienen.
 
 ## Gespräche einrichten
