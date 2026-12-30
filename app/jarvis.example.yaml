@@ -1,4 +1,4 @@
-# Kopiere diese Datei nach jarvis.yaml und passe sie an.
+# Kopiere diese Datei als jarvis.yaml neben start.bat und passe sie an.
 # jarvis.yaml bleibt auf deinem Gerät und wird nicht ins Repo geladen.
 
 haushalt: Zuhause
@@ -31,6 +31,3 @@ haus:
   #   - {id: script.garten_bewaessern, name: Garten gießen, minuten: [5, 10, 20]}
   #   # Erscheint nur, solange der Melder anschlägt.
   #   - {id: binary_sensor.markise_gesperrt, name: Markisensperre, hinweis: Die Markise bleibt wegen Wind oder Regen eingefahren.}
-
-# Auf true stellen, sobald Jarvis über https erreichbar ist.
-nur_https: false

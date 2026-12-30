@@ -24,8 +24,17 @@ class ProviderError(Exception):
 class CalendarProvider(Protocol):
     def events(self, user: User, start: datetime, end: datetime) -> list[dict]: ...
     def add(self, user: User, *, title: str, start: datetime, end: datetime, all_day: bool,
-            location: str, repeat: str, shared: bool) -> int: ...
+            location: str, repeat: str, shared: bool, remind: int | None) -> int:
+        """remind: Minuten vor Beginn oder None."""
+        ...
+
     def delete(self, user: User, event_id: int) -> None: ...
+    def reminders(self, start: datetime, end: datetime) -> list[dict]:
+        """Erinnerungen aller Personen mit Zeitpunkt in [start, end).
+
+        Je Eintrag: key (eindeutig), title, body, owner_id, shared.
+        """
+        ...
 
 
 class TaskProvider(Protocol):
@@ -35,6 +44,7 @@ class TaskProvider(Protocol):
     def add_task(self, user: User, list_id: int, *, title: str, due: datetime | None) -> int: ...
     def set_done(self, user: User, task_id: int, done: bool) -> None: ...
     def delete_task(self, user: User, task_id: int) -> None: ...
+    def reminders(self, start: datetime, end: datetime) -> list[dict]: ...  # wie beim Kalender
 
 
 class HomeProvider(Protocol):

@@ -56,16 +56,16 @@ class LocalCalendar:
                     "id": row["id"], "title": row["title"], "start": _iso(begin),
                     "end": _iso(begin + duration), "all_day": bool(row["all_day"]),
                     "location": row["location"], "repeat": row["repeat"],
-                    "shared": bool(row["shared"]), "owner": row["owner"],
+                    "shared": bool(row["shared"]), "owner": row["owner"], "remind": row["remind"],
                 })
         return sorted(result, key=lambda e: (e["start"], e["title"]))
 
-    def add(self, user: User, *, title, start, end, all_day, location, repeat, shared) -> int:
+    def add(self, user: User, *, title, start, end, all_day, location, repeat, shared, remind) -> int:
         with self.db.connect() as con:
             return con.execute(
-                "INSERT INTO events (title, start, end, all_day, location, repeat, shared, owner_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (title, _iso(start), _iso(end), all_day, location, repeat, shared, user.id),
+                "INSERT INTO events (title, start, end, all_day, location, repeat, shared, remind, owner_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (title, _iso(start), _iso(end), all_day, location, repeat, shared, remind, user.id),
             ).lastrowid
 
     def delete(self, user: User, event_id: int) -> None:
@@ -74,6 +74,21 @@ class LocalCalendar:
                 "DELETE FROM events WHERE id = ? AND (shared OR owner_id = ?)", (event_id, user.id))
             if not cur.rowcount:
                 raise NotFound
+
+    def reminders(self, start: datetime, end: datetime) -> list[dict]:
+        with self.db.connect() as con:
+            rows = con.execute("SELECT * FROM events WHERE remind IS NOT NULL").fetchall()
+        result = []
+        for row in rows:
+            lead = timedelta(minutes=row["remind"])
+            first = datetime.fromisoformat(row["start"])
+            for begin in occurrences(first, timedelta(0), row["repeat"], start + lead, end + lead):
+                when = f"{begin:%d.%m.}" + ("" if row["all_day"] else f" um {begin:%H:%M} Uhr")
+                result.append({
+                    "key": f"termin-{row['id']}-{_iso(begin)}", "title": row["title"],
+                    "body": ", ".join(filter(None, [when, row["location"]])),
+                    "owner_id": row["owner_id"], "shared": bool(row["shared"])})
+        return result
 
 
 class LocalTasks:
@@ -135,3 +150,12 @@ class LocalTasks:
         with self.db.connect() as con:
             self._check_task(con, user, task_id)
             con.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+
+    def reminders(self, start: datetime, end: datetime) -> list[dict]:
+        with self.db.connect() as con:
+            rows = con.execute(
+                "SELECT t.id, t.title, t.due, l.name, l.owner_id, l.shared FROM tasks t "
+                "JOIN lists l ON l.id = t.list_id WHERE t.done_at IS NULL AND t.due IS NOT NULL").fetchall()
+        return [{"key": f"aufgabe-{r['id']}-{r['due']}", "title": r["title"], "body": r["name"],
+                 "owner_id": r["owner_id"], "shared": bool(r["shared"])}
+                for r in rows if start <= datetime.fromisoformat(r["due"]) < end]

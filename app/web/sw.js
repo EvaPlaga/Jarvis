@@ -14,6 +14,11 @@ self.addEventListener("fetch", (e) => {
   }).catch(() => caches.match(e.request)));
 });
 
+self.addEventListener("push", (e) => {
+  const { title, body, tag } = e.data.json();
+  e.waitUntil(self.registration.showNotification(title, { body, tag, icon: "/icon-192.png" }));
+});
+
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   e.waitUntil(self.clients.openWindow("/"));

@@ -81,8 +81,11 @@ class HomeAssistant:
     }
 
     def __init__(self, cfg: Config):
-        token = os.environ.get("HOME_ASSISTANT_TOKEN")
-        if not cfg.home_url or not token:
+        url, token = cfg.home_url, os.environ.get("HOME_ASSISTANT_TOKEN")
+        if not url and os.environ.get("SUPERVISOR_TOKEN"):
+            # Als App in Home Assistant gibt es Adresse und Token automatisch.
+            url, token = "http://supervisor/core", os.environ["SUPERVISOR_TOKEN"]
+        if not url or not token:
             raise SystemExit("Home Assistant braucht haus.url in jarvis.yaml und HOME_ASSISTANT_TOKEN in .env.")
         self.items = {d["id"]: d for d in cfg.home_devices}
         for device_id, item in self.items.items():
@@ -94,7 +97,7 @@ class HomeAssistant:
                 raise SystemExit(f"jarvis.yaml: 'minuten' bei '{device_id}' muss eine Liste "
                                  f"von Zahlen zwischen 1 und {MAX_MINUTES} sein.")
         self.client = httpx.Client(
-            base_url=cfg.home_url, timeout=5, headers={"Authorization": f"Bearer {token}"})
+            base_url=url, timeout=5, headers={"Authorization": f"Bearer {token}"})
 
     def _request(self, method: str, path: str, **kwargs):
         try:

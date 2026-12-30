@@ -17,6 +17,7 @@ from .providers.base import CalendarProvider, HomeProvider, NotFound, ProviderEr
 MAX_STEPS = 10
 IDLE_SECONDS = 30 * 60
 MAX_MESSAGES = 60
+MAX_REMIND = 7 * 24 * 60
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
 SYSTEM = """Du bist {name}, der Assistent eines Haushalts. Du verwaltest Termine, Listen, Projekte \
@@ -56,7 +57,8 @@ def build_tools(user: User, calendar: CalendarProvider, tasks: TaskProvider,
     @beta_tool
     def add_event(title: str, start: str, shared: bool, end: str = "", all_day: bool = False,
                   location: str = "",
-                  repeat: Literal["none", "daily", "weekly", "monthly", "yearly"] = "none") -> str:
+                  repeat: Literal["none", "daily", "weekly", "monthly", "yearly"] = "none",
+                  remind_minutes: int = -1) -> str:
         """Legt einen Termin an.
 
         Args:
@@ -67,6 +69,7 @@ def build_tools(user: User, calendar: CalendarProvider, tasks: TaskProvider,
             all_day: true für ganztägige Termine.
             location: Ort, falls genannt.
             repeat: Wiederholung.
+            remind_minutes: Erinnerung so viele Minuten vor Beginn, 0 bis 10080. -1 für keine.
         """
         first = datetime.fromisoformat(start)
         if all_day:
@@ -77,8 +80,11 @@ def build_tools(user: User, calendar: CalendarProvider, tasks: TaskProvider,
             last = last_day.replace(hour=0, minute=0) + timedelta(days=1)
         if first.tzinfo or last.tzinfo or last <= first:
             raise ValueError("Beginn und Ende müssen Ortszeiten ohne Zeitzone sein, Ende nach Beginn.")
+        if not -1 <= remind_minutes <= MAX_REMIND:
+            raise ValueError(f"remind_minutes muss zwischen -1 und {MAX_REMIND} liegen.")
+        remind = None if remind_minutes == -1 else remind_minutes
         event_id = calendar.add(user, title=title, start=first, end=last, all_day=all_day,
-                                location=location, repeat=repeat, shared=shared)
+                                location=location, repeat=repeat, shared=shared, remind=remind)
         return f"Angelegt, id {event_id}, {WEEKDAYS[first.weekday()]} {first:%d.%m.%Y %H:%M}."
 
     @beta_tool

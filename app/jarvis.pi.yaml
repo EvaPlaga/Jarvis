@@ -1,0 +1,30 @@
+# Einstellungen für Jarvis auf dem Pi. Nach einer Änderung die App neu starten.
+haushalt: Zuhause
+zeitzone: Europe/Berlin
+
+assistent:
+  name: Jarvis
+  modell: claude-opus-5-6
+  regeln: |
+    Antworte kurz und freundlich auf Deutsch und duze alle.
+
+haus:
+  # Die Verbindung zu Home Assistant richtet sich hier von selbst ein.
+  anbieter: homeassistant
+  # Nur diese Geräte sind in Jarvis sichtbar und steuerbar.
+  geraete:
+    - {id: script.gute_nacht, name: Gute Nacht}
+    - {id: script.haus_verlassen, name: Haus verlassen}
+    - {id: script.wieder_da, name: Wieder da}
+    - {id: cover.alle_rollos, name: Alle Rollos}
+    - {id: cover.markise, name: Markise}
+    - {id: binary_sensor.markise_gesperrt, name: Markisensperre, hinweis: Die Markise bleibt wegen Wind oder Regen eingefahren.}
+    - {id: light.licht_1, name: Licht}
+    - {id: climate.heizung_1, name: Heizung 1}
+    - {id: climate.heizung_2, name: Heizung 2}
+    - {id: climate.heizung_3, name: Heizung 3}
+    - {id: climate.heizung_4, name: Heizung 4}
+    - {id: climate.heizung_5, name: Heizung 5}
+    - {id: switch.bewaesserung, name: Bewässerung}
+    - {id: script.garten_bewaessern, name: Garten gießen, minuten: [5, 10, 20]}
+    - {id: sensor.waschmaschine_status, name: Waschmaschine}

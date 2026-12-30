@@ -1,6 +1,6 @@
 const root = document.getElementById("app");
 const REFRESH_MS = 30_000;
-const REMIND_MINUTES = 15;
+const LEAD = { "": "Keine", 0: "Zu Beginn", 10: "10 Minuten vorher", 60: "1 Stunde vorher", 1440: "1 Tag vorher" };
 const REPEAT = { none: "Einmalig", daily: "Täglich", weekly: "Wöchentlich", monthly: "Monatlich", yearly: "Jährlich" };
 const STATE = { on: "An", off: "Aus", open: "Offen", closed: "Zu", opening: "Öffnet", closing: "Schließt", heat: "Heizt", auto: "Automatik", unavailable: "Nicht erreichbar", unknown: "Unbekannt" };
 // Zustände, wie Home Assistant sie für Miele-Geräte meldet.
@@ -14,6 +14,7 @@ const ACTION = { on: "An", off: "Aus", open: "Auf", stop: "Stopp", close: "Zu" }
 let data = null;
 let view = "heute";
 let users = [];
+let pushDevice = null;
 const bubbles = [];
 
 // --- Hilfen ---------------------------------------------------------------
@@ -30,13 +31,13 @@ function h(tag, props = {}, ...children) {
   return el;
 }
 
-async function api(method, path, body) {
+async function api(method, path, body, headers = {}) {
   let response;
   try {
     response = await fetch(`/api/${path}`, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : {},
-      body: body ? JSON.stringify(body) : undefined,
+      headers: { ...(body && !(body instanceof Blob) && { "Content-Type": "application/json" }), ...headers },
+      body: body instanceof Blob ? body : body && JSON.stringify(body),
     });
   } catch {
     throw new Error("Jarvis ist gerade nicht erreichbar.");
@@ -293,17 +294,77 @@ const views = {
 
   mehr: ["Mehr", () => [
     h("h1", {}, "Einstellungen"),
-    h("section", { className: "card" }, h("h2", {}, "Erinnerungen"),
-      h("p", { className: "soft" }, "Jarvis erinnert an Aufgaben mit Uhrzeit, solange die App geöffnet ist."),
-      "Notification" in window && window.isSecureContext && Notification.permission === "default" &&
-        h("button", { onclick: async () => { await Notification.requestPermission(); render(); } }, "Mitteilungen erlauben")),
+    pushCard(),
     data.me.role === "admin" && userCard(),
+    data.me.role === "admin" && h("section", { className: "card" }, h("h2", {}, "Sicherung"),
+      h("p", { className: "soft" }, "Enthält alle Personen, Termine und Listen, auch private. Bewahre die Datei sicher auf. Auf einem neuen Gerät spielst du sie beim Einrichten ein."),
+      h("a", { className: "button", href: "/api/backup", download: "" }, "Sicherung herunterladen")),
     h("section", { className: "card" }, h("h2", {}, `Angemeldet als ${data.me.name}`),
+      h("form", {
+        className: "form",
+        onsubmit: (e) => {
+          e.preventDefault();
+          act(api("PUT", "password", Object.fromEntries(new FormData(e.target))), "Passwort geändert. Andere Geräte sind abgemeldet.");
+        },
+      },
+        h("label", { className: "field" }, "Bisheriges Passwort", h("input", { name: "old", type: "password", required: true, autocomplete: "current-password" })),
+        h("label", { className: "field" }, "Neues Passwort (mindestens 8 Zeichen)", h("input", { name: "new", type: "password", minLength: 8, required: true, autocomplete: "new-password" })),
+        h("button", {}, "Passwort ändern")),
       h("button", { onclick: logout }, "Abmelden")),
   ]],
 };
 
+// --- Mitteilungen -----------------------------------------------------------
+
+async function currentPush() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return null;
+  return (await navigator.serviceWorker.ready).pushManager.getSubscription();
+}
+
+async function enablePush() {
+  if (await Notification.requestPermission() !== "granted") throw new Error("Mitteilungen sind auf diesem Gerät nicht erlaubt.");
+  const { key } = await api("GET", "push");
+  const bytes = Uint8Array.from(atob(key.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
+  const worker = await navigator.serviceWorker.ready;
+  // Nach einem Umzug auf ein neues Gerät passt der alte Schlüssel nicht mehr.
+  await (await worker.pushManager.getSubscription())?.unsubscribe();
+  pushDevice = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+  const { endpoint, keys } = pushDevice.toJSON();
+  await api("POST", "push", { endpoint, keys });
+  await api("POST", "push/test");
+}
+
+async function disablePush() {
+  const device = await currentPush();
+  if (!device) return;
+  await api("POST", "push/remove", { endpoint: device.endpoint });
+  await device.unsubscribe();
+  pushDevice = null;
+}
+
+function pushCard() {
+  const iPhone = /iPhone|iPad/.test(navigator.userAgent);
+  const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  let content;
+  if (!window.isSecureContext) {
+    content = h("p", {}, "Öffne Jarvis über die sichere Adresse, die mit https beginnt. Über diese Adresse erlauben Geräte keine Mitteilungen.");
+  } else if (iPhone && !installed) {
+    content = h("p", {}, "Füge Jarvis zuerst zum Home-Bildschirm hinzu: In Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“ tippen. Öffne Jarvis danach von dort.");
+  } else if (!("PushManager" in window)) {
+    content = h("p", {}, "Dieser Browser unterstützt keine Mitteilungen.");
+  } else if (pushDevice) {
+    content = h("div", { className: "inline" },
+      h("button", { onclick: () => act(api("POST", "push/test"), "Testmitteilung gesendet.") }, "Testen"),
+      h("button", { onclick: () => act(disablePush(), "Mitteilungen sind aus.") }, "Ausschalten"));
+  } else {
+    content = h("button", { className: "main", onclick: () => act(enablePush(), "Mitteilungen sind an.") }, "Auf diesem Gerät einschalten");
+  }
+  return h("section", { className: "card" }, h("h2", {}, "Mitteilungen"),
+    h("p", { className: "soft" }, "Jarvis erinnert dich an Termine und Aufgaben, auch wenn die App geschlossen ist."), content);
+}
+
 async function logout() {
+  await disablePush().catch(() => {});
   if (await act(api("POST", "logout"))) bubbles.length = 0;
 }
 
@@ -325,6 +386,7 @@ function eventForm() {
       act(api("POST", "events", {
         title: f.get("title"), start, end, all_day: allDay, location: f.get("location"),
         repeat: f.get("repeat"), shared: f.has("shared"),
+        remind: f.get("remind") === "" ? null : Number(f.get("remind")),
       }), `Eingetragen: ${longDay(date)}.`);
     },
   },
@@ -334,6 +396,8 @@ function eventForm() {
     h("label", { className: "field" }, "Ort (optional)", h("input", { name: "location", maxLength: 200 })),
     h("label", { className: "field" }, "Wiederholung", h("select", { name: "repeat" },
       Object.entries(REPEAT).map(([value, label]) => h("option", { value }, label)))),
+    h("label", { className: "field" }, "Erinnerung", h("select", { name: "remind" },
+      ["", 0, 10, 60, 1440].map((value) => h("option", { value: String(value) }, LEAD[value])))),
     h("label", { className: "check" }, h("input", {
       name: "all_day", type: "checkbox",
       onchange: (e) => { startField.hidden = endField.hidden = e.target.checked; },
@@ -342,10 +406,23 @@ function eventForm() {
     h("button", { className: "main" }, "Eintragen"));
 }
 
+let resetFor = null;
+
 function userCard() {
   const roles = { admin: "Verwaltung", member: "Person", display: "Touchscreen" };
   return h("section", { className: "card" }, h("h2", {}, "Wer Jarvis nutzt"),
-    h("ul", { className: "rows" }, users.map((u) => h("li", {}, h("span", { className: "grow" }, u.name), h("span", { className: "tag" }, roles[u.role])))),
+    h("ul", { className: "rows" }, users.map((u) => h("li", {}, h("span", { className: "grow" }, u.name), h("span", { className: "tag" }, roles[u.role]),
+      u.name !== data.me.name && h("button", { className: "quiet", onclick: () => { resetFor = resetFor === u.id ? null : u.id; render(); } }, "Neues Passwort")))),
+    users.filter((u) => u.id === resetFor).map((u) => h("form", {
+      className: "form",
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const body = Object.fromEntries(new FormData(e.target));
+        if (await act(api("PUT", `users/${u.id}/password`, body), `Neues Passwort für ${u.name} gespeichert, alle Geräte sind abgemeldet.`)) { resetFor = null; render(); }
+      },
+    },
+      h("label", { className: "field" }, `Neues Passwort für ${u.name}`, h("input", { name: "new", type: "password", minLength: 8, required: true, autocomplete: "new-password" })),
+      h("button", {}, "Speichern"))),
     h("form", {
       className: "form",
       onsubmit: (e) => {
@@ -437,7 +514,10 @@ function render() {
         "aria-current": key === view ? "page" : null,
         onclick: async () => {
           view = key;
-          if (key === "mehr" && data.me.role === "admin") users = await api("GET", "users").catch(() => users);
+          if (key === "mehr") {
+            if (data.me.role === "admin") users = await api("GET", "users").catch(() => users);
+            pushDevice = await Promise.race([currentPush().catch(() => null), new Promise((r) => setTimeout(r, 1000, null))]);
+          }
           render();
           scrollTo(0, 0);
         },
@@ -463,11 +543,27 @@ function renderLogin(setup) {
     },
   },
     h("h1", {}, setup ? "Jarvis einrichten" : "Anmelden"),
-    setup && h("p", { className: "soft" }, "Der Einrichtungscode steht im Fenster, in dem du Jarvis gestartet hast."),
+    setup && h("p", { className: "soft" }, "Der Einrichtungscode steht auf dem PC im Startfenster, auf dem Pi im Protokoll der App."),
     setup && field("Einrichtungscode", "code", "text", "off"),
     field("Name", "name", "text", "username"),
     field(setup ? "Passwort (mindestens 8 Zeichen)" : "Passwort", "password", "password", setup ? "new-password" : "current-password"),
-    h("button", { className: "main" }, setup ? "Einrichten" : "Anmelden"))));
+    h("button", { className: "main" }, setup ? "Einrichten" : "Anmelden"),
+    setup && h("label", { className: "field" }, "Oder eine Sicherung einspielen (Code oben eintragen)",
+      h("input", {
+        type: "file", accept: ".db",
+        onchange: async (e) => {
+          const [file] = e.target.files;
+          const code = root.querySelector("[name=code]").value.trim();
+          e.target.value = "";
+          if (!file) return;
+          try {
+            if (!/^[0-9a-f]+$/.test(code)) throw new Error("Trage zuerst den Einrichtungscode ein.");
+            await api("POST", "restore", file, { "X-Einrichtungscode": code });
+            renderLogin(false);
+            toast("Sicherung eingespielt. Melde dich mit deinem bisherigen Passwort an.");
+          } catch (error) { toast(error.message); }
+        },
+      })))));
 }
 
 // Nicht neu zeichnen, solange jemand tippt oder ein Formular angefangen hat.
@@ -482,20 +578,13 @@ async function refresh(force = false) {
 }
 
 function remind() {
-  const seen = new Set(JSON.parse(localStorage.getItem("erinnert") ?? "[]"));
-  const now = new Date(data.now);
-  for (const task of allTasks()) {
-    if (task.done || !task.due) continue;
-    const minutes = (now - new Date(task.due)) / 60_000;
-    const key = `${task.id}@${task.due}`;
-    if (minutes < 0 || minutes > REMIND_MINUTES || seen.has(key)) continue;
-    seen.add(key);
-    toast(`Erinnerung: ${task.title}`, true);
-    if ("Notification" in window && Notification.permission === "granted") {
-      navigator.serviceWorker?.ready.then((sw) => sw.showNotification("Erinnerung", { body: task.title, tag: key }));
-    }
+  const seen = JSON.parse(localStorage.getItem("erinnert") ?? "[]");
+  for (const { key, title, body } of data.reminders) {
+    if (seen.includes(key)) continue;
+    seen.push(key);
+    toast(`Erinnerung: ${title}${body ? ` (${body})` : ""}`, true);
   }
-  localStorage.setItem("erinnert", JSON.stringify([...seen].slice(-200)));
+  localStorage.setItem("erinnert", JSON.stringify(seen.slice(-200)));
 }
 
 async function start() {

@@ -23,7 +23,14 @@ CREATE TABLE IF NOT EXISTS lists (
 CREATE TABLE IF NOT EXISTS tasks (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, due TEXT, done_at TEXT,
   list_id INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS push (
+  endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, origin TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
+
+# Spalten, die nach der ersten Version dazukamen: Tabelle, Spalte, Typ.
+ADDED = [("events", "remind", "INTEGER")]
 
 
 class Database:
@@ -32,6 +39,9 @@ class Database:
         self.path = path
         with self.connect() as con:
             con.executescript(SCHEMA)
+            for table, column, kind in ADDED:
+                if column not in {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}:
+                    con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
 
     @contextmanager
     def connect(self):
