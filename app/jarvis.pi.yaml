@@ -27,4 +27,5 @@ haus:
     - {id: climate.heizung_5, name: Heizung 5}
     - {id: switch.bewaesserung, name: Bewässerung}
     - {id: script.garten_bewaessern, name: Garten gießen, minuten: [5, 10, 20]}
+    - {id: vacuum.staubsauger, name: Staubsauger}
     - {id: sensor.waschmaschine_status, name: Waschmaschine}

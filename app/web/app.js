@@ -3,13 +3,14 @@ const REFRESH_MS = 30_000;
 const LEAD = { "": "Keine", 0: "Zu Beginn", 10: "10 Minuten vorher", 60: "1 Stunde vorher", 1440: "1 Tag vorher" };
 const REPEAT = { none: "Einmalig", daily: "Täglich", weekly: "Wöchentlich", monthly: "Monatlich", yearly: "Jährlich" };
 const STATE = { on: "An", off: "Aus", open: "Offen", closed: "Zu", opening: "Öffnet", closing: "Schließt", heat: "Heizt", auto: "Automatik", unavailable: "Nicht erreichbar", unknown: "Unbekannt" };
+const VACUUM = { docked: "In der Station", cleaning: "Saugt", paused: "Pausiert", returning: "Fährt zur Station", idle: "Bereit", error: "Störung" };
 // Zustände, wie Home Assistant sie für Miele-Geräte meldet.
 const APPLIANCE = {
   off: "Aus", on: "An", idle: "Bereit", programmed: "Programm gewählt", waiting_to_start: "Startet später",
   in_use: "Läuft", pause: "Pause", rinse_hold: "Spülstopp", program_ended: "Fertig",
   program_interrupted: "Abgebrochen", failure: "Störung",
 };
-const ACTION = { on: "An", off: "Aus", open: "Auf", stop: "Stopp", close: "Zu" };
+const ACTION = { on: "An", off: "Aus", open: "Auf", stop: "Stopp", close: "Zu", start: "Start", pause: "Pause", dock: "Zur Station" };
 
 let data = null;
 let view = "heute";
@@ -210,6 +211,7 @@ const degrees = (value) => `${value.toLocaleString("de-DE")}°`;
 
 function deviceState(d) {
   if (d.kind === "sensor") return APPLIANCE[d.state] ?? STATE[d.state] ?? d.state;
+  if (d.kind === "vacuum") return VACUUM[d.state] ?? STATE[d.state] ?? d.state;
   if (d.kind === "script") return { on: "Läuft", off: "" }[d.state] ?? STATE[d.state] ?? d.state;
   const measured = d.current === null ? "" : `, gemessen ${degrees(d.current)}`;
   return (STATE[d.state] ?? d.state) + measured;

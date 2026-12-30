@@ -13,6 +13,7 @@ ACTIONS = {
     "cover": ["open", "stop", "close"],
     "climate": ["set_temperature"],
     "script": ["start"],
+    "vacuum": ["start", "pause", "dock"],
     "sensor": [],
     "binary_sensor": [],
 }
@@ -54,6 +55,7 @@ class DemoHome:
             "climate.bad": {"name": "Fußboden Bad", "state": "heat", "value": 21.5, "current": 20.8},
             "switch.bewaesserung": {"name": "Bewässerung", "state": "off"},
             "script.garten": {"name": "Garten gießen", "state": "off", "minutes": [5, 10, 20]},
+            "vacuum.staubsauger": {"name": "Staubsauger", "state": "docked"},
             "sensor.waschmaschine": {"name": "Waschmaschine", "state": "in_use"},
         }
 
@@ -63,9 +65,12 @@ class DemoHome:
     def command(self, device_id: str, action: str, value: float | None) -> None:
         if device_id not in self.items:
             raise NotFound
-        check(device_id.split(".")[0], action, value)
+        kind = device_id.split(".")[0]
+        check(kind, action, value)
         item = self.items[device_id]
-        if action == "start":
+        if kind == "vacuum":
+            item["state"] = {"start": "cleaning", "pause": "paused", "dock": "docked"}[action]
+        elif kind == "script":
             check_minutes(value, item.get("minutes", []))
         elif action == "set_temperature":
             item["value"] = value
@@ -77,7 +82,7 @@ class HomeAssistant:
     SERVICES = {
         "on": "turn_on", "off": "turn_off", "set_temperature": "set_temperature",
         "open": "open_cover", "stop": "stop_cover", "close": "close_cover",
-        "start": "turn_on",
+        "start": "start", "pause": "pause", "dock": "return_to_base",
     }
 
     def __init__(self, cfg: Config):
@@ -127,8 +132,10 @@ class HomeAssistant:
         body = {"entity_id": device_id}
         if action == "set_temperature":
             body["temperature"] = value
-        if action == "start":
+        service = self.SERVICES[action]
+        if kind == "script":
+            service = "turn_on"
             check_minutes(value, self.items[device_id].get("minuten") or [])
             if value is not None:
                 body["variables"] = {"minuten": int(value)}
-        self._request("POST", f"/api/services/{kind}/{self.SERVICES[action]}", json=body)
+        self._request("POST", f"/api/services/{kind}/{service}", json=body)

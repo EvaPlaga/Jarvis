@@ -35,7 +35,7 @@ Jede Klasse muss private Einträge anderer Personen selbst ausblenden.
 
 Auf dem Pi ist die Verbindung schon eingerichtet, siehe [Teil 2](pi.md). Läuft Jarvis woanders, gilt Folgendes.
 
-Setze in `jarvis.yaml` unter `haus` den Anbieter auf `homeassistant`, dazu `url` und `geraete`. Das langlebige Zugriffstoken aus dem Profil in Home Assistant kommt als `HOME_ASSISTANT_TOKEN` in `.env`. Steuern lassen sich `light`, `switch`, `cover`, `climate` und `script`, nur angezeigt werden `sensor` und `binary_sensor`. Jarvis kann nur die Geräte steuern, die in `geraete` stehen.
+Setze in `jarvis.yaml` unter `haus` den Anbieter auf `homeassistant`, dazu `url` und `geraete`. Das langlebige Zugriffstoken aus dem Profil in Home Assistant kommt als `HOME_ASSISTANT_TOKEN` in `.env`. Steuern lassen sich `light`, `switch`, `cover`, `climate`, `vacuum` und `script`, nur angezeigt werden `sensor` und `binary_sensor`. Jarvis kann nur die Geräte steuern, die in `geraete` stehen.
 
 ## Tests
 
