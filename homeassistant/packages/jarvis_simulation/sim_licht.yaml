@@ -1,0 +1,15 @@
+# Simulation: Licht. Diese Datei löschen, sobald die echten Geräte angeschlossen sind.
+input_boolean:
+  sim_licht:
+    name: Simulation Licht
+
+template:
+  - light:
+      - name: Licht 1
+        state: "{{ is_state('input_boolean.sim_licht', 'on') }}"
+        turn_on:
+          - action: input_boolean.turn_on
+            target: {entity_id: input_boolean.sim_licht}
+        turn_off:
+          - action: input_boolean.turn_off
+            target: {entity_id: input_boolean.sim_licht}

@@ -1,0 +1,8 @@
+lovelace:
+  dashboards:
+    jarvis-haus:
+      mode: yaml
+      title: Haus
+      icon: mdi:home
+      show_in_sidebar: true
+      filename: jarvis/haus.yaml

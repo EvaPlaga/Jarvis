@@ -1,0 +1,13 @@
+# Eigene Heizzeiten. Diese Datei wird bei Aktualisierungen nicht überschrieben.
+schedule:
+  heizzeiten:
+    name: Heizzeiten
+    monday: &werktag
+      - {from: "06:00:00", to: "22:00:00"}
+    tuesday: *werktag
+    wednesday: *werktag
+    thursday: *werktag
+    friday: *werktag
+    saturday: &wochenende
+      - {from: "07:30:00", to: "23:00:00"}
+    sunday: *wochenende

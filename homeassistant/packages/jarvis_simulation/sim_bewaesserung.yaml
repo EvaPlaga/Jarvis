@@ -1,0 +1,15 @@
+# Simulation: Bewässerung. Diese Datei löschen, sobald die echten Geräte angeschlossen sind.
+input_boolean:
+  sim_bewaesserung:
+    name: Simulation Bewässerung
+
+template:
+  - switch:
+      - name: Bewaesserung
+        state: "{{ is_state('input_boolean.sim_bewaesserung', 'on') }}"
+        turn_on:
+          - action: input_boolean.turn_on
+            target: {entity_id: input_boolean.sim_bewaesserung}
+        turn_off:
+          - action: input_boolean.turn_off
+            target: {entity_id: input_boolean.sim_bewaesserung}
