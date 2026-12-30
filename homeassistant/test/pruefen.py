@@ -73,6 +73,19 @@ def run_checks():
     time.sleep(1)
     expect("Sperre bleibt nach dem Wind noch aktiv", is_state("binary_sensor.markise_gesperrt", "on"), 2)
 
+    def report_wind(value, unit):
+        call_api("/api/states/sensor.wind", {"state": str(value), "attributes": {"unit_of_measurement": unit}})
+
+    report_wind(1, "km/h")
+    expect("Markise wieder freigegeben", is_state("binary_sensor.markise_gesperrt", "off"), 15)
+    report_wind(10, "m/s")
+    expect("Sperre bei 10 m/s (36 km/h)", is_state("binary_sensor.markise_gesperrt", "on"))
+    report_wind(1, "m/s")
+    expect("Freigabe bei 1 m/s", is_state("binary_sensor.markise_gesperrt", "off"), 15)
+    report_wind(1, "Bft")
+    expect("Sperre bei unbekannter Einheit", is_state("binary_sensor.markise_gesperrt", "on"))
+    report_wind(1, "km/h")
+
     service("input_number.set_value", "input_number.heizung_komfort", value=21)
     service("input_number.set_value", "input_number.heizung_absenkung", value=17.5)
     service("input_boolean.turn_on", "input_boolean.heizung_automatik")

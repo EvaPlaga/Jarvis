@@ -14,12 +14,15 @@ template:
       - name: Markise gesperrt
         unique_id: markise_gesperrt
         icon: mdi:shield-alert
-        # Gesperrt bei Regen, zu viel Wind oder fehlenden Messwerten.
+        # Gesperrt bei Regen, zu viel Wind, fehlenden Messwerten oder unbekannter Einheit.
+        # Manche Windsensoren melden m/s, die Grenze gilt in km/h.
         state: >
-          {{ not has_value('sensor.wind')
+          {% set factor = {'km/h': 1, 'm/s': 3.6}.get(state_attr('sensor.wind', 'unit_of_measurement')) %}
+          {{ factor is none
+             or not has_value('sensor.wind')
              or not has_value('binary_sensor.regen')
              or is_state('binary_sensor.regen', 'on')
-             or states('sensor.wind') | float(999) >= states('input_number.markise_windgrenze') | float(15) }}
+             or states('sensor.wind') | float(999) * (factor or 1) >= states('input_number.markise_windgrenze') | float(15) }}
         # Erst nach 15 ruhigen Minuten wieder freigeben (Böen).
         delay_off: "00:15:00"
 
