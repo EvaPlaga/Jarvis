@@ -55,6 +55,6 @@ Alles Persönliche liegt in `data/`, `jarvis.yaml` und `.env`. Diese Dateien wer
 | Erinnerungen an Termine und Aufgaben | fertig |
 | Gespräche | gebaut, mit echtem Schlüssel noch nicht getestet |
 | Haus | ausgedachte Geräte; Home Assistant angebunden, noch nicht mit echtem Haus getestet |
-| Mitteilungen bei geschlossener App | gebaut, auf echten iPhones noch nicht getestet |
+| Mitteilungen bei geschlossener App | fertig, auf dem iPhone getestet |
 | Betrieb auf dem Pi und sicherer Zugang über Tailscale | gebaut, auf echtem Pi noch nicht getestet |
 | Abgleich mit anderen Kalendern | offen |
