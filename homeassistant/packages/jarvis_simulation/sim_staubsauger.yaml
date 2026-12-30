@@ -1,0 +1,22 @@
+# Simulation: Staubsauger. Diese Datei löschen, sobald die echten Geräte angeschlossen sind.
+input_select:
+  sim_staubsauger:
+    name: Simulation Staubsauger
+    options: [docked, cleaning, paused, returning, idle, error]
+
+template:
+  - vacuum:
+      - name: Staubsauger
+        state: "{{ states('input_select.sim_staubsauger') }}"
+        start:
+          - action: input_select.select_option
+            target: {entity_id: input_select.sim_staubsauger}
+            data: {option: cleaning}
+        pause:
+          - action: input_select.select_option
+            target: {entity_id: input_select.sim_staubsauger}
+            data: {option: paused}
+        return_to_base:
+          - action: input_select.select_option
+            target: {entity_id: input_select.sim_staubsauger}
+            data: {option: docked}

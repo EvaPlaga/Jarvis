@@ -6,7 +6,7 @@ angeschlossen sind, laufen alle Funktionen mit simulierten Geräten.
 
 | Ort | Inhalt | Bei Aktualisierung |
 |---|---|---|
-| `packages/jarvis/` | Rollos, Markise, Heizung, Garten, Haushalt | wird ersetzt |
+| `packages/jarvis/` | Rollos, Markise, Heizung, Garten, Haushalt, Staubsauger | wird ersetzt |
 | `jarvis/haus.yaml` | technische Übersicht „Haus“ | wird ersetzt |
 | `packages/jarvis_eigene/` | eigene Heizzeiten | bleibt |
 | `packages/jarvis_simulation/` | ein simuliertes Gerät pro Datei, wird nach und nach gelöscht | bleibt |

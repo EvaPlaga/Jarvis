@@ -104,6 +104,25 @@ def run_checks():
     expect("Meldung, wenn die Wäsche fertig ist", lambda: state_of(
         "automation.waschmaschine_ist_fertig")["attributes"]["last_triggered"] != before)
 
+    away, vacuum = "input_boolean.abwesend", "vacuum.staubsauger"
+    service("input_boolean.turn_off", "input_boolean.staubsauger_bei_abwesenheit")
+    service("input_boolean.turn_on", away)
+    time.sleep(1)
+    expect("Staubsauger bleibt ohne Freigabe stehen", is_state(vacuum, "docked"), 1)
+    service("input_boolean.turn_off", away)
+    service("input_boolean.turn_on", "input_boolean.staubsauger_bei_abwesenheit")
+    service("input_boolean.turn_on", away)
+    expect("Staubsauger startet, wenn alle weg sind", is_state(vacuum, "cleaning"))
+    service("vacuum.pause", vacuum)
+    expect("Staubsauger pausiert", is_state(vacuum, "paused"))
+    service("vacuum.return_to_base", vacuum)
+    expect("Staubsauger fährt zur Station", is_state(vacuum, "docked"))
+    service("input_boolean.turn_off", away)
+    service("input_boolean.turn_on", away)
+    time.sleep(1)
+    expect("Staubsauger startet nur einmal am Tag", is_state(vacuum, "docked"), 1)
+    service("input_boolean.turn_off", away)
+
     service("script.gute_nacht")
     expect("Gute Nacht: alle Rollos zu", is_state("cover.alle_rollos", "closed"))
 
