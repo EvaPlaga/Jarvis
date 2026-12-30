@@ -528,9 +528,12 @@ function render() {
 }
 
 function renderLogin(setup) {
+  // start.bat gibt den Code in der Adresse mit. Er soll danach nicht im Verlauf stehen.
+  const code = new URLSearchParams(location.hash.slice(1)).get("code") ?? "";
+  if (code) history.replaceState(null, "", "/");
   root.className = "";
-  const field = (label, name, type, autocomplete) => h("label", { className: "field" }, label,
-    h("input", { name, type, autocomplete, required: true, minLength: setup && name === "password" ? 8 : 0 }));
+  const field = (label, name, type, autocomplete, value = "") => h("label", { className: "field" }, label,
+    h("input", { name, type, autocomplete, value, required: true, minLength: setup && name === "password" ? 8 : 0 }));
   root.replaceChildren(h("div", { className: "login" }, h("form", {
     className: "card",
     onsubmit: async (e) => {
@@ -545,8 +548,8 @@ function renderLogin(setup) {
     },
   },
     h("h1", {}, setup ? "Jarvis einrichten" : "Anmelden"),
-    setup && h("p", { className: "soft" }, "Der Einrichtungscode steht auf dem PC im Startfenster, auf dem Pi im Protokoll der App."),
-    setup && field("Einrichtungscode", "code", "text", "off"),
+    setup && h("p", { className: "soft" }, "Den Einrichtungscode findest du am PC im schwarzen Fenster, das sich mit start.bat geöffnet hat, und am Pi in Home Assistant im Protokoll der App. Suche dort nach „Einrichtungscode“."),
+    setup && field("Einrichtungscode", "code", "text", "off", code),
     field("Name", "name", "text", "username"),
     field(setup ? "Passwort (mindestens 8 Zeichen)" : "Passwort", "password", "password", setup ? "new-password" : "current-password"),
     h("button", { className: "main" }, setup ? "Einrichten" : "Anmelden"),

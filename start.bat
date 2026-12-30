@@ -3,8 +3,7 @@ rem Startet Jarvis unter Windows. Beim ersten Mal wird alles Noetige eingerichte
 cd /d "%~dp0"
 if not exist .venv\Scripts\python.exe py -m venv .venv || goto fehler
 .venv\Scripts\python -m pip install -q -r app\requirements.txt || goto fehler
-start "" http://localhost:8080
-.venv\Scripts\python app %*
+.venv\Scripts\python app --browser %*
 goto ende
 :fehler
 echo.

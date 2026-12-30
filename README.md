@@ -20,9 +20,17 @@ python3 -m venv .venv
 .venv/bin/python app
 ```
 
-Öffne dann http://localhost:8080. Beim ersten Mal fragt Jarvis nach einem Einrichtungscode, der im Startfenster steht. Wer ihn eingibt, verwaltet Jarvis und legt unter „Mehr“ die anderen Personen an.
+Unter Windows öffnet sich Jarvis von selbst im Browser, sonst öffne http://localhost:8080. Beim ersten Mal fragt Jarvis nach einem Einrichtungscode. `start.bat` trägt ihn automatisch ein, sonst steht er im Fenster, in dem du Jarvis gestartet hast. Lass dieses Fenster offen, solange du Jarvis nutzt. Wer den Code eingibt, verwaltet Jarvis und legt unter „Mehr“ die anderen Personen an.
 
 **Handys und Touchscreen im WLAN:** Starte mit `start.bat --netzwerk` oder `python app --netzwerk` und öffne auf dem Gerät `http://<IP-Adresse des Rechners>:8080`. Die Verbindung ist dann unverschlüsselt. Nutze das nur im eigenen WLAN und gib den Port nicht ins Internet frei.
+
+**iPhone mit Mitteilungen testen, ohne Pi:** Mit [Tailscale](https://tailscale.com/) auf PC und iPhone geht das über den PC.
+
+1. Starte Jarvis mit `start.bat` und prüfe, dass http://localhost:8080 am PC lädt.
+2. Gib in der Eingabeaufforderung `tailscale serve 8080` ein und lass das Fenster offen. Erscheint ein Link, öffne ihn und erlaube HTTPS.
+3. Öffne die angezeigte `https`-Adresse zuerst am PC, dann am iPhone in Safari. Weiter geht es wie in [Teil 2, Schritt 4](docs/pi.md#4-jedes-iphone-einrichten).
+
+Lädt die Adresse nicht: Läuft Jarvis noch? Ist Tailscale auf beiden Geräten verbunden, mit demselben Konto? Sind auf der Seite [DNS](https://login.tailscale.com/admin/dns) **MagicDNS** und **HTTPS Certificates** eingeschaltet? Beim ersten Aufruf kann es etwas dauern, bis das Zertifikat da ist.
 
 **Touchscreen:** Lege unter „Mehr“ einen Zugang der Art „Touchscreen“ an und melde das Gerät damit an. Es zeigt nur Gemeinsames, kann Aufgaben abhaken und Geräte bedienen.
 
